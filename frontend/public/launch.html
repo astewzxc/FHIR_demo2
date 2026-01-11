@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <title>SMART Launch</title>
+    <script src="https://cdn.jsdelivr.net/npm/fhirclient/build/fhir-client.js"></script>
+    <script>
+        FHIR.oauth2.authorize({
+            "clientId": "my_web_app",
+            "scope": "launch/patient patient/read patient/Observation.read launch user/Practitioner.read openid fhirUser profile",
+            "redirectUri": "./index.html",
+            "iss": "https://launch.smarthealthit.org/v/r4/fhir"
+        });
+    </script>
+</head>
+
+<body>
+    Loading...
+</body>
+
+</html>
