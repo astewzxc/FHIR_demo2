@@ -1,12 +1,15 @@
 # FHIR_demo2
 Manual Verification
-Build Frontend: Run npm run build in frontend.
-Run Backend: Run python backend/flask_app.py.
+Build Frontend: 
+    Run npm run build in frontend.
+Run Backend:
+    Run .\.venv\Scripts\Activate
+    Run python backend/flask_app.py
 SMART Launch:
-Go to SMART App Launcher.
-Launch Type: Provider EHR Launch (Simulated).
-App URL: http://localhost:8000/launch.html (serving from Flask).
-Verify redirection to Auth.
-Login (standard dummy credentials).
-Verify redirection back to App.
+    Go to SMART App Launcher.
+    Launch Type: Provider EHR Launch (Simulated).
+    App URL: http://localhost:8000/launch.html (serving from Flask).
+    Verify redirection to Auth.
+    Login (standard dummy credentials).
+    Verify redirection back to App.
 Check Data: Ensure Patient Name and Provider Name are displayed on the screen
