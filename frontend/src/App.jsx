@@ -7,6 +7,40 @@ function App() {
     const [practitioner, setPractitioner] = useState(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
+    const [selectedFile, setSelectedFile] = useState(null);
+    const [uploadStatus, setUploadStatus] = useState("");
+
+    const handleFileChange = (event) => {
+        setSelectedFile(event.target.files[0]);
+    };
+
+    const handleUpload = async () => {
+        if (!selectedFile) {
+            setUploadStatus("Please select a file first.");
+            return;
+        }
+
+        const formData = new FormData();
+        formData.append("file", selectedFile);
+
+        try {
+            setUploadStatus("Uploading...");
+            const response = await fetch("/upload", {
+                method: "POST",
+                body: formData,
+            });
+
+            if (response.ok) {
+                const data = await response.json();
+                setUploadStatus("Upload successful: " + data.filename);
+            } else {
+                setUploadStatus("Upload failed.");
+            }
+        } catch (error) {
+            console.error("Error uploading file:", error);
+            setUploadStatus("Error uploading file.");
+        }
+    };
 
     useEffect(() => {
         FHIR.oauth2.ready()
@@ -71,6 +105,13 @@ function App() {
                 ) : (
                     <p>Provider data not available (check scopes).</p>
                 )}
+            </div>
+
+            <div className="card">
+                <h2>image Upload</h2>
+                <input type="file" onChange={handleFileChange} />
+                <button onClick={handleUpload} style={{ marginLeft: '10px' }}>Upload</button>
+                {uploadStatus && <p>{uploadStatus}</p>}
             </div>
         </div>
     );
