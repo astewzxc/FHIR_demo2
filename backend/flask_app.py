@@ -3,12 +3,15 @@
 import logging
 import os
 from flask import Flask, send_from_directory, request, jsonify
+from flaskbeaker import FlaskBeaker 
 
 # app setup
 # Sent static_folder to the vite build output
 app = Flask(__name__, static_folder="../frontend/dist", static_url_path="/")
 app.config['UPLOAD_FOLDER'] = os.path.join(os.getcwd(), 'uploads')
 os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
+
+FlaskBeaker.setup_app(app)
 
 @app.route("/")
 @app.route("/index.html")
@@ -30,6 +33,14 @@ def upload_file():
         filename = file.filename
         file.save(os.path.join(app.config['UPLOAD_FOLDER'], filename))
         return jsonify({'message': 'File uploaded successfully', 'filename': filename}), 200
+
+@app.route("/api/save-data", methods=["POST"])
+def save_data():
+    data = request.json
+    logging.info(f"Received data: {data}")
+    # You can process or save the data here
+    return jsonify({"status": "success", "message": "Data received", "received": data}), 200
+
 
 # start the app
 if '__main__' == __name__:

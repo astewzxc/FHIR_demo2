@@ -45,29 +45,52 @@ function App() {
     useEffect(() => {
         FHIR.oauth2.ready()
             .then(client => {
+                let patientData = null;
+                let practitionerData = null;
+
                 // Get Patient
-                client.patient.read().then(
-                    (pt) => setPatient(pt),
+                const p1 = client.patient.read().then(
+                    (pt) => {
+                        setPatient(pt);
+                        patientData = pt;
+                    },
                     (err) => setError("Could not fetch patient: " + err)
                 );
 
                 // Get Provider (User) - if available
-                // The user ID is often in the id_token or we can try to ready the user resource if scope permits
+                let p2 = Promise.resolve();
                 if (client.user.id) {
-                    client.user.read().then(
-                        (user) => setPractitioner(user),
+                    p2 = client.user.read().then(
+                        (user) => {
+                            setPractitioner(user);
+                            practitionerData = user;
+                        },
                         (err) => console.log("Could not fetch user: " + err)
                     );
-                } else {
-                    // Fallback: try to see if we can get it from the token response
-                    console.log("No user ID found in client state", client);
                 }
 
-                setLoading(false);
+                Promise.all([p1, p2]).then(() => {
+                    setLoading(false);
+                    // After both are fetched, send to backend
+                    if (patientData || practitionerData) {
+                        fetch('/api/save-data', {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json',
+                            },
+                            body: JSON.stringify({
+                                patient: patientData,
+                                practitioner: practitionerData,
+                                timestamp: new Date().toISOString()
+                            }),
+                        })
+                            .then(response => response.json())
+                            .then(data => console.log('Data saved to backend:', data))
+                            .catch((error) => console.error('Error saving data:', error));
+                    }
+                });
             })
             .catch((err) => {
-                // If we are not in a frame and not ready, we might just be at the root.
-                // But usually ready() rejects if no auth state is found.
                 console.error(err);
                 setLoading(false);
                 setError("SMART authorization not found. Please launch via a SMART Launcher.");
