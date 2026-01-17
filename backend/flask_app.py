@@ -2,7 +2,7 @@
 
 import logging
 import os
-from flask import Flask, send_from_directory, request, jsonify
+from flask import Flask, send_from_directory, request, jsonify, session
 from flaskbeaker import FlaskBeaker 
 
 # app setup
@@ -41,6 +41,13 @@ def save_data():
     # You can process or save the data here
     return jsonify({"status": "success", "message": "Data received", "received": data}), 200
 
+@app.get("/debug")
+def debug():
+    return {
+        "flask_session_type": str(type(session)),
+        "has_beaker_in_environ": "beaker.session" in request.environ,
+        "beaker_session_type": str(type(request.environ.get("beaker.session")))
+    }
 
 # start the app
 if '__main__' == __name__:
