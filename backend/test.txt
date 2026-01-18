@@ -1,0 +1,7 @@
+flask --app backend.test_flask run --host 127.0.0.1 --port 5000 --debug
+
+Invoke-RestMethod `
+  -Uri http://127.0.0.1:5000/api/predict `
+  -Method POST `
+  -ContentType "application/json" `
+  -Body '{ "image_url": "https://example.com/test.png" }'
