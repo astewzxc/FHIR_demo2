@@ -18,7 +18,7 @@ def predict():
         resp = requests.post(
             AI_SERVICE_URL,
             json={"image_url": image_url},
-            timeout=15,
+            timeout=300,
         )
         resp.raise_for_status()
     except requests.exceptions.Timeout:

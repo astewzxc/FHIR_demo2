@@ -5,3 +5,11 @@ Invoke-RestMethod `
   -Method POST `
   -ContentType "application/json" `
   -Body '{ "image_url": "https://example.com/test.png" }'
+
+Invoke-RestMethod `
+   -Uri http://127.0.0.1:5000/api/predict `
+   -Method POST `
+   -ContentType "application/json" `
+   -Body '{ "image_url": "https://storage.googleapis.com/cji102-12/j.png" }'
+
+

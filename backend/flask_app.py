@@ -3,7 +3,8 @@
 import logging
 import os
 from flask import Flask, send_from_directory, request, jsonify, session
-from flaskbeaker import FlaskBeaker 
+from backend.flaskbeaker import FlaskBeaker 
+import requests
 
 # app setup
 # Sent static_folder to the vite build output
@@ -14,6 +15,8 @@ os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
 FlaskBeaker.setup_app(app)
 
 AI_SERVICE_URL = "http://127.0.0.1:8001/infer"
+# CFP_AI_SERVICE_URL = "https://cji102-model-test-133954051088.asia-east1.run.app/predict/cfp"
+# OCT_AI_SERVICE_URL = "https://cji102-model-test-133954051088.asia-east1.run.app/predict/oct"
 
 @app.route("/")
 @app.route("/index.html")
@@ -45,7 +48,8 @@ def save_data():
 
 @app.post("/api/predict")
 def predict():
-    image_url = "uploads\1.jpg"
+    data = request.get_json(silent=True) or {}
+    image_url = data.get("image_url")
     if not image_url:
         return jsonify({"error": "image_url is required"}), 400
 
@@ -54,7 +58,7 @@ def predict():
         resp = requests.post(
             AI_SERVICE_URL,
             json={"image_url": image_url},
-            timeout=15,
+            timeout=300,
         )
         resp.raise_for_status()
     except requests.exceptions.Timeout:
@@ -64,7 +68,7 @@ def predict():
 
     result = resp.json()
     return jsonify({
-        "image_url": image_url,
+        # "image_url": image_url,
         "ai_result": result
     })
 
