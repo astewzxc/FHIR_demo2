@@ -42,8 +42,12 @@ function App() {
                     headers: {
                         'Content-Type': 'application/json',
                     },
-                    body: JSON.stringify({ image_path: data.file_path }),
+                    body: JSON.stringify({
+                        image_path: data.file_path,
+                        patient_id: patient?.id // Pass patient ID
+                    }),
                 });
+
 
                 if (predictResponse.ok) {
                     const predictData = await predictResponse.json();

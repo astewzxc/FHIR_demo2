@@ -2,15 +2,54 @@
 
 import logging
 import os
+import json
 from flask import Flask, send_from_directory, request, jsonify, session
 from flaskbeaker import FlaskBeaker 
+from flask_sqlalchemy import SQLAlchemy
+from datetime import datetime
 import requests
+from dotenv import load_dotenv
 
 # app setup
 # Sent static_folder to the vite build output
 app = Flask(__name__, static_folder="../frontend/dist", static_url_path="/")
 app.config['UPLOAD_FOLDER'] = os.path.join(os.getcwd(), 'uploads')
 os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
+
+load_dotenv()
+MY_SQL_URI = os.getenv("MY_SQL_URI")
+
+# MySQL Configuration
+# [IMPORTANT] Update with your MySQL credentials: mysql+pymysql://user:password@host/dbname
+app.config['SQLALCHEMY_DATABASE_URI'] = MY_SQL_URI
+app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
+
+db = SQLAlchemy(app)
+
+# Database Model
+class InferenceResult(db.Model):
+    __tablename__ = 'inference_results'
+    id = db.Column(db.Integer, primary_key=True)
+    patient_id = db.Column(db.String(100), nullable=False)
+    image_path = db.Column(db.String(500), nullable=False)
+    ai_result = db.Column(db.JSON, nullable=False)
+    timestamp = db.Column(db.DateTime, default=datetime.utcnow)
+
+    def to_dict(self):
+        return {
+            "id": self.id,
+            "patient_id": self.patient_id,
+            "image_path": self.image_path,
+            "ai_result": self.ai_result,
+            "timestamp": self.timestamp.isoformat()
+        }
+
+# Create tables
+# with app.app_context():
+#     try:
+#         db.create_all()
+#     except Exception as e:
+#         logging.error(f"Error creating database tables: {e}")
 
 FlaskBeaker.setup_app(app)
 
@@ -48,13 +87,14 @@ def upload_file():
 def save_data():
     data = request.json
     logging.info(f"Received data: {data}")
-    # You can process or save the data here
     return jsonify({"status": "success", "message": "Data received", "received": data}), 200
 
 @app.post("/api/predict")
 def predict():
     data = request.get_json(silent=True) or {}
     image_path = data.get("image_path")
+    patient_id = data.get("patient_id") # Receive patient_id from frontend
+
     if not image_path:
         return jsonify({"error": "image_path is required"}), 400
 
@@ -74,10 +114,23 @@ def predict():
     #     return jsonify({"error": "AI service error", "detail": str(e)}), 502
     
     result = {"test": "response"}
+
+    record = InferenceResult(patient_id=patient_id, image_path=image_path, ai_result=result)
+    db.session.add(record)
+    try:
+        db.session.commit()
+    except Exception as e:
+        db.session.rollback()
+        logging.error(f"Error saving to database: {e}")
+        return jsonify({"error": "Failed to save to database", "detail": str(e)}), 500
+
     return jsonify({
         "image_path": image_path,
-        "ai_result": result
+        "patient_id": patient_id,
+        "ai_result": result,
+        "db_status": "saved"
     })
+
 
 
 @app.get("/debug")
@@ -92,4 +145,5 @@ def debug():
 if '__main__' == __name__:
     logging.basicConfig(level=logging.DEBUG)
     app.run(debug=True, port=8000)
+
 
