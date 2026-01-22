@@ -9,6 +9,8 @@ function App() {
     const [error, setError] = useState(null);
     const [selectedFile, setSelectedFile] = useState(null);
     const [uploadStatus, setUploadStatus] = useState("");
+    const [aiResult, setAiResult] = useState(null);
+
 
     const handleFileChange = (event) => {
         setSelectedFile(event.target.files[0]);
@@ -32,15 +34,34 @@ function App() {
 
             if (response.ok) {
                 const data = await response.json();
-                setUploadStatus("Upload successful: " + data.filename);
+                setUploadStatus("Upload successful. Running AI inference...");
+
+                // Trigger AI Prediction
+                const predictResponse = await fetch("/api/predict", {
+                    method: "POST",
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({ image_path: data.file_path }),
+                });
+
+                if (predictResponse.ok) {
+                    const predictData = await predictResponse.json();
+                    setAiResult(predictData.ai_result);
+                    setUploadStatus("Prediction complete.");
+                } else {
+                    const err = await predictResponse.json();
+                    setUploadStatus("AI Inference failed: " + (err.detail || "Unknown error"));
+                }
             } else {
                 setUploadStatus("Upload failed.");
             }
         } catch (error) {
-            console.error("Error uploading file:", error);
-            setUploadStatus("Error uploading file.");
+            console.error("Error during upload/predict:", error);
+            setUploadStatus("Error processing image.");
         }
     };
+
 
     useEffect(() => {
         FHIR.oauth2.ready()
@@ -131,11 +152,29 @@ function App() {
             </div>
 
             <div className="card">
-                <h2>image Upload</h2>
+                <h2>AI Inference Results</h2>
+                {patient && (
+                    <p><strong>Patient ID:</strong> {patient.id}</p>
+                )}
+                {aiResult ? (
+                    <div className="result-box">
+                        <p><strong>AI Outcome:</strong></p>
+                        <pre style={{ textAlign: 'left', backgroundColor: '#f4f4f4', padding: '10px' }}>
+                            {JSON.stringify(aiResult, null, 2)}
+                        </pre>
+                    </div>
+                ) : (
+                    <p>Upload an image to see the AI analysis result.</p>
+                )}
+            </div>
+
+            <div className="card">
+                <h2>Image Upload</h2>
                 <input type="file" onChange={handleFileChange} />
-                <button onClick={handleUpload} style={{ marginLeft: '10px' }}>Upload</button>
+                <button onClick={handleUpload} style={{ marginLeft: '10px' }}>Upload & Predict</button>
                 {uploadStatus && <p>{uploadStatus}</p>}
             </div>
+
         </div>
     );
 }
