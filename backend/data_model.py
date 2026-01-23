@@ -26,12 +26,22 @@ class InferStatusEnum(enum.Enum):
     failed = "failed"
 
 
+class LateralEnum(enum.Enum):
+    Left = "Left"
+    Right = "Right"
+
+
 # ---------- A. inference_requests ----------
 class InferenceRequest(db.Model):
     __tablename__ = "inference_requests"
 
     id = db.Column(BIGINT(unsigned=True), primary_key=True, autoincrement=True)
     patient_id = db.Column(String(100), nullable=False)
+    eye_lateral = db.Column(
+        SAEnum(LateralEnum, name="lateral_enum"),
+        nullable=False,
+        default=LateralEnum.Left,
+    )
 
     created_at = db.Column(DateTime, nullable=False, default=datetime.utcnow)
 

@@ -25,7 +25,7 @@ os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
 load_dotenv()
 MYSQL_URI = os.getenv("MYSQL_URI")
 
-from data_model import db, InferenceRequest, Image, InferenceResult, ModalityEnum, InferStatusEnum
+from data_model import db, InferenceRequest, Image, InferenceResult, ModalityEnum, InferStatusEnum, LateralEnum
 
 # MySQL Configuration
 app.config['SQLALCHEMY_DATABASE_URI'] = MYSQL_URI
@@ -81,6 +81,7 @@ def get_latest_request(patient_id):
     return jsonify({
         "request_id": req.id,
         "patient_id": req.patient_id,
+        "eye_lateral": req.eye_lateral.value,
         "created_at": req.created_at.isoformat(),
         "images": images_data
     })
@@ -107,6 +108,7 @@ def get_patient_history(patient_id):
         history_data.append({
             "request_id": req.id,
             "patient_id": req.patient_id,
+            "eye_lateral": req.eye_lateral.value,
             "created_at": req.created_at.isoformat(),
             "images": images_data
         })
@@ -117,10 +119,17 @@ def get_patient_history(patient_id):
 def create_new_request():
     data = request.json
     patient_id = data.get("patient_id")
+    lateral = data.get("eye_lateral", "Left") # Updated key for consistency
+    
     if not patient_id:
         return jsonify({"error": "patient_id is required"}), 400
     
-    new_req = InferenceRequest(patient_id=patient_id)
+    try:
+        lateral_enum = LateralEnum[lateral]
+    except KeyError:
+        return jsonify({"error": f"Invalid lateral value: {lateral}"}), 400
+
+    new_req = InferenceRequest(patient_id=patient_id, eye_lateral=lateral_enum)
     db.session.add(new_req)
     try:
         db.session.commit()

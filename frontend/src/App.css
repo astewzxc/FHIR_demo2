@@ -124,7 +124,28 @@
 
 .header-buttons {
   display: flex;
+  gap: 15px;
+  align-items: center;
+}
+
+.new-record-box {
+  display: flex;
   gap: 10px;
+  align-items: center;
+  background: #f1f8e9;
+  padding: 8px 15px;
+  border-radius: 10px;
+  border: 1px solid #c5e1a5;
+}
+
+.lateral-select {
+  padding: 10px;
+  border-radius: 6px;
+  border: 1px solid #ccc;
+  font-size: 1em;
+  background: white;
+  color: #333;
+  cursor: pointer;
 }
 
 .history-btn {
@@ -147,18 +168,39 @@
 .new-record-btn {
   background-color: #4caf50;
   color: white;
-  padding: 12px 24px;
-  border-radius: 8px;
+  padding: 10px 20px;
+  border-radius: 6px;
   border: none;
   cursor: pointer;
   font-weight: 700;
-  font-size: 1.1em;
-  transition: background-color 0.2s, transform 0.1s;
+  transition: background-color 0.2s;
 }
 
 .new-record-btn:hover {
   background-color: #45a049;
-  transform: translateY(-2px);
+}
+
+.lateral-badge {
+  display: inline-block;
+  background: #fff9c4;
+  color: #f57f17;
+  padding: 5px 12px;
+  border-radius: 20px;
+  font-size: 0.9em;
+  font-weight: 600;
+  margin-top: 5px;
+  border: 1px solid #fff176;
+}
+
+.lateral-small-badge {
+  font-size: 0.75em;
+  background: #e1f5fe;
+  color: #0288d1;
+  padding: 2px 8px;
+  border-radius: 4px;
+  margin-left: 10px;
+  vertical-align: middle;
+  text-transform: uppercase;
 }
 
 .new-record-btn:active,

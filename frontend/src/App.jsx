@@ -13,6 +13,7 @@ function App() {
     const [history, setHistory] = useState([]);
     const [showHistoryModal, setShowHistoryModal] = useState(false);
     const [isPractitioner, setIsPractitioner] = useState(false);
+    const [selectedLateral, setSelectedLateral] = useState("Left");
 
     // States for OCT
     const [octFile, setOctFile] = useState(null);
@@ -56,11 +57,14 @@ function App() {
             const response = await fetch("/api/requests/new", {
                 method: "POST",
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ patient_id: patient.id })
+                body: JSON.stringify({
+                    patient_id: patient.id,
+                    eye_lateral: selectedLateral
+                })
             });
             if (response.ok) {
                 const data = await response.json();
-                alert("New diagnostic record created!");
+                alert(`New diagnostic record created for ${selectedLateral} eye!`);
                 fetchLatestRecord(patient.id);
             }
         } catch (err) {
@@ -199,7 +203,17 @@ function App() {
                 <div className="header-buttons">
                     <button onClick={fetchHistory} className="history-btn">查詢歷史紀錄</button>
                     {isPractitioner && (
-                        <button onClick={handleCreateRecord} className="new-record-btn">新增診斷紀錄</button>
+                        <div className="new-record-box">
+                            <select
+                                value={selectedLateral}
+                                onChange={(e) => setSelectedLateral(e.target.value)}
+                                className="lateral-select"
+                            >
+                                <option value="Left">左眼 (Left)</option>
+                                <option value="Right">右眼 (Right)</option>
+                            </select>
+                            <button onClick={handleCreateRecord} className="new-record-btn">新增診斷紀錄</button>
+                        </div>
                     )}
                 </div>
             </div>
@@ -235,6 +249,7 @@ function App() {
             {selectedRecord ? (
                 <div className="record-details">
                     <h3>診斷紀錄 (ID: {selectedRecord.request_id}) - {new Date(selectedRecord.created_at).toLocaleString()}</h3>
+                    <p className="lateral-badge">眼睛部位: <strong>{selectedRecord.eye_lateral}</strong></p>
                 </div>
             ) : (
                 <div className="record-details">
@@ -325,7 +340,7 @@ function App() {
                                     setSelectedRecord(req);
                                     setShowHistoryModal(false);
                                 }}>
-                                    <p><strong>ID:</strong> {req.request_id}</p>
+                                    <p><strong>ID:</strong> {req.request_id} <span className="lateral-small-badge">{req.eye_lateral}</span></p>
                                     <p><strong>日期:</strong> {new Date(req.created_at).toLocaleString()}</p>
                                     <p><strong>影像數量:</strong> {req.images.length}</p>
                                 </div>
