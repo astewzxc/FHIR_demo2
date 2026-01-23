@@ -8,15 +8,49 @@ function App() {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
 
+    // Recording states
+    const [latestRecord, setLatestRecord] = useState(null);
+    const [isPractitioner, setIsPractitioner] = useState(false);
+
     // States for OCT
     const [octFile, setOctFile] = useState(null);
     const [octStatus, setOctStatus] = useState("");
-    const [octResult, setOctResult] = useState(null);
 
     // States for CFP
     const [cfpFile, setCfpFile] = useState(null);
     const [cfpStatus, setCfpStatus] = useState("");
-    const [cfpResult, setCfpResult] = useState(null);
+
+    const fetchLatestRecord = async (patientId) => {
+        try {
+            const response = await fetch(`/api/requests/latest/${patientId}`);
+            if (response.ok) {
+                const data = await response.json();
+                setLatestRecord(data);
+            } else {
+                setLatestRecord(null);
+            }
+        } catch (err) {
+            console.error("Error fetching latest record:", err);
+        }
+    };
+
+    const handleCreateRecord = async () => {
+        if (!patient?.id) return;
+        try {
+            const response = await fetch("/api/requests/new", {
+                method: "POST",
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ patient_id: patient.id })
+            });
+            if (response.ok) {
+                const data = await response.json();
+                alert("New diagnostic record created!");
+                fetchLatestRecord(patient.id);
+            }
+        } catch (err) {
+            console.error("Error creating record:", err);
+        }
+    };
 
     const handleFileChange = (event, type) => {
         if (type === 'OCT') {
@@ -29,10 +63,13 @@ function App() {
     const handleUpload = async (type) => {
         const selectedFile = type === 'OCT' ? octFile : cfpFile;
         const setStatus = type === 'OCT' ? setOctStatus : setCfpStatus;
-        const setResult = type === 'OCT' ? setOctResult : setCfpResult;
 
         if (!selectedFile) {
             setStatus("Please select a file first.");
+            return;
+        }
+        if (!latestRecord?.request_id) {
+            setStatus("Please create a diagnostic record first.");
             return;
         }
 
@@ -53,20 +90,17 @@ function App() {
                 // Trigger AI Prediction
                 const predictResponse = await fetch("/api/predict", {
                     method: "POST",
-                    headers: {
-                        'Content-Type': 'application/json',
-                    },
+                    headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
                         image_path: data.file_path,
-                        patient_id: patient?.id, // Pass patient ID
-                        image_type: type // Optional: pass type if backend needs it
+                        request_id: latestRecord.request_id,
+                        image_type: type
                     }),
                 });
 
                 if (predictResponse.ok) {
-                    const predictData = await predictResponse.json();
-                    setResult(predictData.ai_result);
                     setStatus("Prediction complete.");
+                    fetchLatestRecord(patient.id); // Refresh to show results
                 } else {
                     const err = await predictResponse.json();
                     setStatus("AI Inference failed: " + (err.detail || "Unknown error"));
@@ -92,6 +126,7 @@ function App() {
                     (pt) => {
                         setPatient(pt);
                         patientData = pt;
+                        fetchLatestRecord(pt.id);
                     },
                     (err) => setError("Could not fetch patient: " + err)
                 );
@@ -103,6 +138,7 @@ function App() {
                         (user) => {
                             setPractitioner(user);
                             practitionerData = user;
+                            setIsPractitioner(user.resourceType === 'Practitioner');
                         },
                         (err) => console.log("Could not fetch user: " + err)
                     );
@@ -114,9 +150,7 @@ function App() {
                     if (patientData || practitionerData) {
                         fetch('/api/save-data', {
                             method: 'POST',
-                            headers: {
-                                'Content-Type': 'application/json',
-                            },
+                            headers: { 'Content-Type': 'application/json' },
                             body: JSON.stringify({
                                 patient: patientData,
                                 practitioner: practitionerData,
@@ -139,9 +173,17 @@ function App() {
     if (loading) return <div>Loading SMART Context...</div>;
     if (error) return <div className="error">{error}</div>;
 
+    const octData = latestRecord?.images?.find(img => img.modality === 'OCT');
+    const cfpData = latestRecord?.images?.find(img => img.modality === 'CFP');
+
     return (
         <div className="container">
-            <h1>SMART on FHIR Demo</h1>
+            <div className="header">
+                <h1>SMART on FHIR Demo</h1>
+                {isPractitioner && (
+                    <button onClick={handleCreateRecord} className="new-record-btn">新增診斷紀錄</button>
+                )}
+            </div>
 
             <div className="info-section">
                 <div className="card">
@@ -159,37 +201,56 @@ function App() {
                 </div>
 
                 <div className="card">
-                    <h2>Provider Data</h2>
+                    <h2>User Role: {practitioner?.resourceType || "Unknown"}</h2>
                     {practitioner ? (
                         <div>
                             <p><strong>Name:</strong> {practitioner.name?.[0]?.text || `${practitioner.name?.[0]?.given?.join(" ")} ${practitioner.name?.[0]?.family}`}</p>
                             <p><strong>ID:</strong> {practitioner.id}</p>
                         </div>
                     ) : (
-                        <p>Provider data not available (check scopes).</p>
+                        <p>Role information not available.</p>
                     )}
                 </div>
             </div>
+
+            {latestRecord ? (
+                <div className="record-details">
+                    <h3>最新診斷紀錄 (ID: {latestRecord.request_id}) - {new Date(latestRecord.created_at).toLocaleString()}</h3>
+                </div>
+            ) : (
+                <div className="record-details">
+                    <p>尚未有任何診斷紀錄。</p>
+                </div>
+            )}
 
             <div className="analysis-row">
                 {/* OCT Column */}
                 <div className="analysis-column">
                     <div className="card">
                         <h2>OCT AI Inference</h2>
-                        <div className="upload-box">
-                            <input type="file" onChange={(e) => handleFileChange(e, 'OCT')} />
-                            <button onClick={() => handleUpload('OCT')} className="primary-btn">Upload & Predict OCT</button>
-                            {octStatus && <p className="status-text">{octStatus}</p>}
-                        </div>
+                        {isPractitioner && latestRecord && (
+                            <div className="upload-box">
+                                <input type="file" onChange={(e) => handleFileChange(e, 'OCT')} />
+                                <button onClick={() => handleUpload('OCT')} className="primary-btn">Upload & Predict OCT</button>
+                                {octStatus && <p className="status-text">{octStatus}</p>}
+                            </div>
+                        )}
 
-                        {octResult ? (
+                        {octData ? (
                             <div className="result-box">
                                 <p><strong>OCT Outcome:</strong></p>
-                                <pre className="result-pre">
-                                    {JSON.stringify(octResult, null, 2)}
-                                </pre>
+                                {octData.result ? (
+                                    <pre className="result-pre">
+                                        {JSON.stringify(octData.result, null, 2)}
+                                    </pre>
+                                ) : (
+                                    <p className="analyzing-text">分析中...</p>
+                                )}
                             </div>
                         ) : (
+                            !isPractitioner && <p className="analyzing-text">分析中...</p>
+                        )}
+                        {isPractitioner && !octData && (
                             <p className="placeholder-text">Upload an OCT image to see result.</p>
                         )}
                     </div>
@@ -199,20 +260,29 @@ function App() {
                 <div className="analysis-column">
                     <div className="card">
                         <h2>CFP AI Inference</h2>
-                        <div className="upload-box">
-                            <input type="file" onChange={(e) => handleFileChange(e, 'CFP')} />
-                            <button onClick={() => handleUpload('CFP')} className="primary-btn">Upload & Predict CFP</button>
-                            {cfpStatus && <p className="status-text">{cfpStatus}</p>}
-                        </div>
+                        {isPractitioner && latestRecord && (
+                            <div className="upload-box">
+                                <input type="file" onChange={(e) => handleFileChange(e, 'CFP')} />
+                                <button onClick={() => handleUpload('CFP')} className="primary-btn">Upload & Predict CFP</button>
+                                {cfpStatus && <p className="status-text">{cfpStatus}</p>}
+                            </div>
+                        )}
 
-                        {cfpResult ? (
+                        {cfpData ? (
                             <div className="result-box">
                                 <p><strong>CFP Outcome:</strong></p>
-                                <pre className="result-pre">
-                                    {JSON.stringify(cfpResult, null, 2)}
-                                </pre>
+                                {cfpData.result ? (
+                                    <pre className="result-pre">
+                                        {JSON.stringify(cfpData.result, null, 2)}
+                                    </pre>
+                                ) : (
+                                    <p className="analyzing-text">分析中...</p>
+                                )}
                             </div>
                         ) : (
+                            !isPractitioner && <p className="analyzing-text">分析中...</p>
+                        )}
+                        {isPractitioner && !cfpData && (
                             <p className="placeholder-text">Upload a CFP image to see result.</p>
                         )}
                     </div>
@@ -222,6 +292,7 @@ function App() {
         </div>
     );
 }
+
 
 
 export default App;

@@ -25,32 +25,13 @@ os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
 load_dotenv()
 MYSQL_URI = os.getenv("MYSQL_URI")
 
+from data_model import db, InferenceRequest, Image, InferenceResult, ModalityEnum, InferStatusEnum
+
 # MySQL Configuration
-# [IMPORTANT] Update with your MySQL credentials: mysql+pymysql://user:password@host/dbname
 app.config['SQLALCHEMY_DATABASE_URI'] = MYSQL_URI
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 
-db = SQLAlchemy(app)
-
-# Database Model
-class InferenceResult(db.Model):
-    __tablename__ = 'inference_results'
-    id = db.Column(db.Integer, primary_key=True)
-    patient_id = db.Column(db.String(100), nullable=False)
-    image_path = db.Column(db.String(500), nullable=False)
-    image_type = db.Column(db.String(50), nullable=True) # Added to distinguish OCT/CFP
-    ai_result = db.Column(db.JSON, nullable=False)
-    timestamp = db.Column(db.DateTime, default=datetime.utcnow)
-
-    def to_dict(self):
-        return {
-            "id": self.id,
-            "patient_id": self.patient_id,
-            "image_path": self.image_path,
-            "image_type": self.image_type,
-            "ai_result": self.ai_result,
-            "timestamp": self.timestamp.isoformat()
-        }
+db.init_app(app)
 
 # Create tables
 with app.app_context():
@@ -63,7 +44,6 @@ with app.app_context():
 FlaskBeaker.setup_app(app)
 
 AI_SERVICE_URL = "http://127.0.0.1:8001/infer"
-# AI_SERVICE_URL = "https://cji102-model-test-133954051088.asia-east1.run.app/predict"
 
 @app.route("/")
 @app.route("/index.html")
@@ -74,6 +54,46 @@ def index():
 def launch():
     return send_from_directory(app.static_folder, "launch.html")
 
+@app.get("/api/requests/latest/<patient_id>")
+def get_latest_request(patient_id):
+    req = InferenceRequest.query.filter_by(patient_id=patient_id).order_by(InferenceRequest.created_at.desc()).first()
+    if not req:
+        return jsonify({"message": "No records found"}), 404
+    
+    images_data = []
+    for img in req.images:
+        res = img.inference_result
+        images_data.append({
+            "id": img.id,
+            "modality": img.modality.value,
+            "image_path": img.image_path,
+            "result": res.result_json if res else None,
+            "status": res.status.value if res else None
+        })
+    
+    return jsonify({
+        "request_id": req.id,
+        "patient_id": req.patient_id,
+        "created_at": req.created_at.isoformat(),
+        "images": images_data
+    })
+
+@app.post("/api/requests/new")
+def create_new_request():
+    data = request.json
+    patient_id = data.get("patient_id")
+    if not patient_id:
+        return jsonify({"error": "patient_id is required"}), 400
+    
+    new_req = InferenceRequest(patient_id=patient_id)
+    db.session.add(new_req)
+    try:
+        db.session.commit()
+        return jsonify({"message": "New diagnostic record created", "request_id": new_req.id}), 201
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({"error": str(e)}), 500
+
 @app.route('/upload', methods=['POST'])
 def upload_file():
     if 'file' not in request.files:
@@ -81,61 +101,54 @@ def upload_file():
     file = request.files['file']
     if file.filename == '':
         return jsonify({'error': 'No selected file'}), 400
-    if file:
-        filename = file.filename
-        file_path = os.path.join(app.config['UPLOAD_FOLDER'], filename)
-        file.save(file_path)
-        return jsonify({
-            'message': 'File uploaded successfully', 
-            'filename': filename,
-            'file_path': file_path
-        }), 200
-
-@app.route("/api/save-data", methods=["POST"])
-def save_data():
-    data = request.json
-    # logging.info(f"Received data: {data}")
-    with open("request_data.json", "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=2)
-    return jsonify({"status": "success", "message": "Data received", "received": data}), 200
+    
+    filename = file.filename
+    file_path = os.path.join(app.config['UPLOAD_FOLDER'], filename)
+    file.save(file_path)
+    return jsonify({
+        'message': 'File uploaded successfully', 
+        'filename': filename,
+        'file_path': file_path
+    }), 200
 
 @app.post("/api/predict")
 def predict():
     data = request.get_json(silent=True) or {}
     image_path = data.get("image_path")
-    patient_id = data.get("patient_id") # Receive patient_id from frontend
-    image_type = data.get("image_type") # Receive image_type (OCT/CFP)
+    request_id = data.get("request_id")
+    modality = data.get("image_type") # OCT or CFP
 
-    if not image_path:
-        return jsonify({"error": "image_path is required"}), 400
+    if not image_path or not request_id or not modality:
+        return jsonify({"error": "image_path, request_id, and image_type (modality) are required"}), 400
 
-    # try:
-    #     # Flask -> FastAPI (AI Service)
-    #     resp = requests.post(
-    #         AI_SERVICE_URL,
-    #         json={"image_url": image_path, "image_type": image_type}, 
-    #         timeout=300,
-    #     )
-    #     resp.raise_for_status()
-    #     result = resp.json()
-    # except Exception as e:
-    #     logging.error(f"AI service error: {e}")
-    #     return jsonify({"error": "AI service error", "detail": str(e)}), 502
-    
+    try:
+        modality_enum = ModalityEnum[modality]
+    except KeyError:
+        return jsonify({"error": f"Invalid modality: {modality}"}), 400
+
+    # Create Image record
+    new_img = Image(request_id=request_id, modality=modality_enum, image_path=image_path)
+    db.session.add(new_img)
+    db.session.flush() # Get img ID
+
+    # Create InferenceResult record (initially queued)
+    result_record = InferenceResult(
+        image_id=new_img.id,
+        status=InferStatusEnum.processing
+    )
+    db.session.add(result_record)
+
+    # Perform prediction
     # Mocked result for demo
     result = {
         "prediction": "Success",
-        "type": image_type,
-        "detail": "Normal" if image_type == "OCT" else "No signs of retinopathy"
+        "type": modality,
+        "detail": "Normal" if modality == "OCT" else "No signs of retinopathy"
     }
 
-    record = InferenceResult(
-        patient_id=patient_id, 
-        image_path=image_path, 
-        image_type=image_type, 
-        ai_result=result
-    )
-    db.session.add(record)
+    result_record.status = InferStatusEnum.success
+    result_record.result_json = result
+
     try:
         db.session.commit()
     except Exception as e:
@@ -145,8 +158,8 @@ def predict():
 
     return jsonify({
         "image_path": image_path,
-        "patient_id": patient_id,
-        "image_type": image_type,
+        "request_id": request_id,
+        "modality": modality,
         "ai_result": result,
         "db_status": "saved"
     })

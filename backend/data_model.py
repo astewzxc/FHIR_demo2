@@ -8,10 +8,9 @@ from sqlalchemy import (
 from sqlalchemy.dialects.mysql import BIGINT, JSON as MySQLJSON
 from sqlalchemy.orm import relationship
 
-app.config['SQLALCHEMY_DATABASE_URI'] = MYSQL_URI
-app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
+from flask_sqlalchemy import SQLAlchemy
 
-db = SQLAlchemy(app)
+db = SQLAlchemy()
 
 
 # ---------- ENUMs ----------
@@ -109,13 +108,6 @@ class InferenceResult(db.Model):
     )
 
     result_json = db.Column(MySQLJSON, nullable=True)
-
-    error_message = db.Column(String(500), nullable=True)
-    model_name = db.Column(String(100), nullable=True)
-    model_version = db.Column(String(50), nullable=True)
-
-    started_at = db.Column(DateTime, nullable=True)
-    finished_at = db.Column(DateTime, nullable=True)
 
     created_at = db.Column(DateTime, nullable=False, default=datetime.utcnow)
 
