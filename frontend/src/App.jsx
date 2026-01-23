@@ -167,20 +167,20 @@ function App() {
                 Promise.all([p1, p2]).then(() => {
                     setLoading(false);
                     // After both are fetched, send to backend
-                    if (patientData || practitionerData) {
-                        fetch('/api/save-data', {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({
-                                patient: patientData,
-                                practitioner: practitionerData,
-                                timestamp: new Date().toISOString()
-                            }),
-                        })
-                            .then(response => response.json())
-                            .then(data => console.log('Data saved to backend:', data))
-                            .catch((error) => console.error('Error saving data:', error));
-                    }
+                    // if (patientData || practitionerData) {
+                    //     fetch('/api/save-data', {
+                    //         method: 'POST',
+                    //         headers: { 'Content-Type': 'application/json' },
+                    //         body: JSON.stringify({
+                    //             patient: patientData,
+                    //             practitioner: practitionerData,
+                    //             timestamp: new Date().toISOString()
+                    //         }),
+                    //     })
+                    //         .then(response => response.json())
+                    //         .then(data => console.log('Data saved to backend:', data))
+                    //         .catch((error) => console.error('Error saving data:', error));
+                    // }
                 });
             })
             .catch((err) => {
