@@ -239,6 +239,9 @@ function App() {
                         {octData ? (
                             <div className="result-box">
                                 <p><strong>OCT Outcome:</strong></p>
+                                <div className="image-container">
+                                    <img src={octData.image_url} alt="OCT Analysis" className="analyzed-image" />
+                                </div>
                                 {octData.result ? (
                                     <pre className="result-pre">
                                         {JSON.stringify(octData.result, null, 2)}
@@ -271,6 +274,9 @@ function App() {
                         {cfpData ? (
                             <div className="result-box">
                                 <p><strong>CFP Outcome:</strong></p>
+                                <div className="image-container">
+                                    <img src={cfpData.image_url} alt="CFP Analysis" className="analyzed-image" />
+                                </div>
                                 {cfpData.result ? (
                                     <pre className="result-pre">
                                         {JSON.stringify(cfpData.result, null, 2)}

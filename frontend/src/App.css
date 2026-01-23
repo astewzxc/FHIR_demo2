@@ -177,6 +177,21 @@
   }
 }
 
+.image-container {
+  width: 100%;
+  margin: 10px 0;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid #ddd;
+}
+
+.analyzed-image {
+  width: 100%;
+  height: auto;
+  display: block;
+  object-fit: contain;
+}
+
 .placeholder-text {
   color: #999;
   font-style: italic;

@@ -54,6 +54,10 @@ def index():
 def launch():
     return send_from_directory(app.static_folder, "launch.html")
 
+@app.route('/uploads/<path:filename>')
+def serve_upload(filename):
+    return send_from_directory(app.config['UPLOAD_FOLDER'], filename)
+
 @app.get("/api/requests/latest/<patient_id>")
 def get_latest_request(patient_id):
     req = InferenceRequest.query.filter_by(patient_id=patient_id).order_by(InferenceRequest.created_at.desc()).first()
@@ -63,10 +67,13 @@ def get_latest_request(patient_id):
     images_data = []
     for img in req.images:
         res = img.inference_result
+        # Get filename from absolute path
+        filename = os.path.basename(img.image_path)
         images_data.append({
             "id": img.id,
             "modality": img.modality.value,
             "image_path": img.image_path,
+            "image_url": f"/uploads/{filename}",
             "result": res.result_json if res else None,
             "status": res.status.value if res else None
         })
