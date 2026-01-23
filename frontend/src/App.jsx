@@ -9,7 +9,9 @@ function App() {
     const [error, setError] = useState(null);
 
     // Recording states
-    const [latestRecord, setLatestRecord] = useState(null);
+    const [selectedRecord, setSelectedRecord] = useState(null);
+    const [history, setHistory] = useState([]);
+    const [showHistoryModal, setShowHistoryModal] = useState(false);
     const [isPractitioner, setIsPractitioner] = useState(false);
 
     // States for OCT
@@ -25,12 +27,26 @@ function App() {
             const response = await fetch(`/api/requests/latest/${patientId}`);
             if (response.ok) {
                 const data = await response.json();
-                setLatestRecord(data);
+                setSelectedRecord(data);
             } else {
-                setLatestRecord(null);
+                setSelectedRecord(null);
             }
         } catch (err) {
             console.error("Error fetching latest record:", err);
+        }
+    };
+
+    const fetchHistory = async () => {
+        if (!patient?.id) return;
+        try {
+            const response = await fetch(`/api/requests/history/${patient.id}`);
+            if (response.ok) {
+                const data = await response.json();
+                setHistory(data);
+                setShowHistoryModal(true);
+            }
+        } catch (err) {
+            console.error("Error fetching history:", err);
         }
     };
 
@@ -68,7 +84,7 @@ function App() {
             setStatus("Please select a file first.");
             return;
         }
-        if (!latestRecord?.request_id) {
+        if (!selectedRecord?.request_id) {
             setStatus("Please create a diagnostic record first.");
             return;
         }
@@ -93,7 +109,7 @@ function App() {
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
                         image_path: data.file_path,
-                        request_id: latestRecord.request_id,
+                        request_id: selectedRecord.request_id,
                         image_type: type
                     }),
                 });
@@ -173,16 +189,19 @@ function App() {
     if (loading) return <div>Loading SMART Context...</div>;
     if (error) return <div className="error">{error}</div>;
 
-    const octData = latestRecord?.images?.find(img => img.modality === 'OCT');
-    const cfpData = latestRecord?.images?.find(img => img.modality === 'CFP');
+    const octData = selectedRecord?.images?.find(img => img.modality === 'OCT');
+    const cfpData = selectedRecord?.images?.find(img => img.modality === 'CFP');
 
     return (
         <div className="container">
             <div className="header">
                 <h1>SMART on FHIR Demo</h1>
-                {isPractitioner && (
-                    <button onClick={handleCreateRecord} className="new-record-btn">新增診斷紀錄</button>
-                )}
+                <div className="header-buttons">
+                    <button onClick={fetchHistory} className="history-btn">查詢歷史紀錄</button>
+                    {isPractitioner && (
+                        <button onClick={handleCreateRecord} className="new-record-btn">新增診斷紀錄</button>
+                    )}
+                </div>
             </div>
 
             <div className="info-section">
@@ -213,13 +232,13 @@ function App() {
                 </div>
             </div>
 
-            {latestRecord ? (
+            {selectedRecord ? (
                 <div className="record-details">
-                    <h3>最新診斷紀錄 (ID: {latestRecord.request_id}) - {new Date(latestRecord.created_at).toLocaleString()}</h3>
+                    <h3>診斷紀錄 (ID: {selectedRecord.request_id}) - {new Date(selectedRecord.created_at).toLocaleString()}</h3>
                 </div>
             ) : (
                 <div className="record-details">
-                    <p>尚未有任何診斷紀錄。</p>
+                    <p>尚未選擇任何診斷紀錄。</p>
                 </div>
             )}
 
@@ -228,7 +247,7 @@ function App() {
                 <div className="analysis-column">
                     <div className="card">
                         <h2>OCT AI Inference</h2>
-                        {isPractitioner && latestRecord && (
+                        {isPractitioner && selectedRecord && (
                             <div className="upload-box">
                                 <input type="file" onChange={(e) => handleFileChange(e, 'OCT')} />
                                 <button onClick={() => handleUpload('OCT')} className="primary-btn">Upload & Predict OCT</button>
@@ -263,7 +282,7 @@ function App() {
                 <div className="analysis-column">
                     <div className="card">
                         <h2>CFP AI Inference</h2>
-                        {isPractitioner && latestRecord && (
+                        {isPractitioner && selectedRecord && (
                             <div className="upload-box">
                                 <input type="file" onChange={(e) => handleFileChange(e, 'CFP')} />
                                 <button onClick={() => handleUpload('CFP')} className="primary-btn">Upload & Predict CFP</button>
@@ -295,9 +314,34 @@ function App() {
                 </div>
             </div>
 
+            {/* History Modal */}
+            {showHistoryModal && (
+                <div className="modal-overlay">
+                    <div className="modal-content">
+                        <h2>診斷歷史紀錄</h2>
+                        <div className="history-list">
+                            {history.length > 0 ? history.map(req => (
+                                <div key={req.request_id} className="history-item" onClick={() => {
+                                    setSelectedRecord(req);
+                                    setShowHistoryModal(false);
+                                }}>
+                                    <p><strong>ID:</strong> {req.request_id}</p>
+                                    <p><strong>日期:</strong> {new Date(req.created_at).toLocaleString()}</p>
+                                    <p><strong>影像數量:</strong> {req.images.length}</p>
+                                </div>
+                            )) : (
+                                <p>無歷史紀錄</p>
+                            )}
+                        </div>
+                        <button className="close-btn" onClick={() => setShowHistoryModal(false)}>關閉</button>
+                    </div>
+                </div>
+            )}
+
         </div>
     );
 }
+
 
 
 

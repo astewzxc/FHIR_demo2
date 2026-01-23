@@ -85,6 +85,34 @@ def get_latest_request(patient_id):
         "images": images_data
     })
 
+@app.get("/api/requests/history/<patient_id>")
+def get_patient_history(patient_id):
+    requests_records = InferenceRequest.query.filter_by(patient_id=patient_id).order_by(InferenceRequest.created_at.desc()).all()
+    
+    history_data = []
+    for req in requests_records:
+        images_data = []
+        for img in req.images:
+            res = img.inference_result
+            filename = os.path.basename(img.image_path)
+            images_data.append({
+                "id": img.id,
+                "modality": img.modality.value,
+                "image_path": img.image_path,
+                "image_url": f"/uploads/{filename}",
+                "result": res.result_json if res else None,
+                "status": res.status.value if res else None
+            })
+        
+        history_data.append({
+            "request_id": req.id,
+            "patient_id": req.patient_id,
+            "created_at": req.created_at.isoformat(),
+            "images": images_data
+        })
+    
+    return jsonify(history_data)
+
 @app.post("/api/requests/new")
 def create_new_request():
     data = request.json
