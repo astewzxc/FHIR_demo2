@@ -7,18 +7,32 @@ function App() {
     const [practitioner, setPractitioner] = useState(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
-    const [selectedFile, setSelectedFile] = useState(null);
-    const [uploadStatus, setUploadStatus] = useState("");
-    const [aiResult, setAiResult] = useState(null);
 
+    // States for OCT
+    const [octFile, setOctFile] = useState(null);
+    const [octStatus, setOctStatus] = useState("");
+    const [octResult, setOctResult] = useState(null);
 
-    const handleFileChange = (event) => {
-        setSelectedFile(event.target.files[0]);
+    // States for CFP
+    const [cfpFile, setCfpFile] = useState(null);
+    const [cfpStatus, setCfpStatus] = useState("");
+    const [cfpResult, setCfpResult] = useState(null);
+
+    const handleFileChange = (event, type) => {
+        if (type === 'OCT') {
+            setOctFile(event.target.files[0]);
+        } else {
+            setCfpFile(event.target.files[0]);
+        }
     };
 
-    const handleUpload = async () => {
+    const handleUpload = async (type) => {
+        const selectedFile = type === 'OCT' ? octFile : cfpFile;
+        const setStatus = type === 'OCT' ? setOctStatus : setCfpStatus;
+        const setResult = type === 'OCT' ? setOctResult : setCfpResult;
+
         if (!selectedFile) {
-            setUploadStatus("Please select a file first.");
+            setStatus("Please select a file first.");
             return;
         }
 
@@ -26,7 +40,7 @@ function App() {
         formData.append("file", selectedFile);
 
         try {
-            setUploadStatus("Uploading...");
+            setStatus("Uploading...");
             const response = await fetch("/upload", {
                 method: "POST",
                 body: formData,
@@ -34,7 +48,7 @@ function App() {
 
             if (response.ok) {
                 const data = await response.json();
-                setUploadStatus("Upload successful. Running AI inference...");
+                setStatus("Upload successful. Running AI inference...");
 
                 // Trigger AI Prediction
                 const predictResponse = await fetch("/api/predict", {
@@ -44,25 +58,25 @@ function App() {
                     },
                     body: JSON.stringify({
                         image_path: data.file_path,
-                        patient_id: patient?.id // Pass patient ID
+                        patient_id: patient?.id, // Pass patient ID
+                        image_type: type // Optional: pass type if backend needs it
                     }),
                 });
 
-
                 if (predictResponse.ok) {
                     const predictData = await predictResponse.json();
-                    setAiResult(predictData.ai_result);
-                    setUploadStatus("Prediction complete.");
+                    setResult(predictData.ai_result);
+                    setStatus("Prediction complete.");
                 } else {
                     const err = await predictResponse.json();
-                    setUploadStatus("AI Inference failed: " + (err.detail || "Unknown error"));
+                    setStatus("AI Inference failed: " + (err.detail || "Unknown error"));
                 }
             } else {
-                setUploadStatus("Upload failed.");
+                setStatus("Upload failed.");
             }
         } catch (error) {
-            console.error("Error during upload/predict:", error);
-            setUploadStatus("Error processing image.");
+            console.error(`Error during ${type} upload/predict:`, error);
+            setStatus("Error processing image.");
         }
     };
 
@@ -129,58 +143,85 @@ function App() {
         <div className="container">
             <h1>SMART on FHIR Demo</h1>
 
-            <div className="card">
-                <h2>Patient Data</h2>
-                {patient ? (
-                    <div>
-                        <p><strong>Name:</strong> {patient.name?.[0]?.text || `${patient.name?.[0]?.given?.join(" ")} ${patient.name?.[0]?.family}`}</p>
-                        <p><strong>Gender:</strong> {patient.gender}</p>
-                        <p><strong>DOB:</strong> {patient.birthDate}</p>
-                        <p><strong>ID:</strong> {patient.id}</p>
-                    </div>
-                ) : (
-                    <p>No patient selected.</p>
-                )}
+            <div className="info-section">
+                <div className="card">
+                    <h2>Patient Data</h2>
+                    {patient ? (
+                        <div>
+                            <p><strong>Name:</strong> {patient.name?.[0]?.text || `${patient.name?.[0]?.given?.join(" ")} ${patient.name?.[0]?.family}`}</p>
+                            <p><strong>Gender:</strong> {patient.gender}</p>
+                            <p><strong>DOB:</strong> {patient.birthDate}</p>
+                            <p><strong>ID:</strong> {patient.id}</p>
+                        </div>
+                    ) : (
+                        <p>No patient selected.</p>
+                    )}
+                </div>
+
+                <div className="card">
+                    <h2>Provider Data</h2>
+                    {practitioner ? (
+                        <div>
+                            <p><strong>Name:</strong> {practitioner.name?.[0]?.text || `${practitioner.name?.[0]?.given?.join(" ")} ${practitioner.name?.[0]?.family}`}</p>
+                            <p><strong>ID:</strong> {practitioner.id}</p>
+                        </div>
+                    ) : (
+                        <p>Provider data not available (check scopes).</p>
+                    )}
+                </div>
             </div>
 
-            <div className="card">
-                <h2>Provider Data</h2>
-                {practitioner ? (
-                    <div>
-                        <p><strong>Name:</strong> {practitioner.name?.[0]?.text || `${practitioner.name?.[0]?.given?.join(" ")} ${practitioner.name?.[0]?.family}`}</p>
-                        <p><strong>ID:</strong> {practitioner.id}</p>
-                    </div>
-                ) : (
-                    <p>Provider data not available (check scopes).</p>
-                )}
-            </div>
+            <div className="analysis-row">
+                {/* OCT Column */}
+                <div className="analysis-column">
+                    <div className="card">
+                        <h2>OCT AI Inference</h2>
+                        <div className="upload-box">
+                            <input type="file" onChange={(e) => handleFileChange(e, 'OCT')} />
+                            <button onClick={() => handleUpload('OCT')} className="primary-btn">Upload & Predict OCT</button>
+                            {octStatus && <p className="status-text">{octStatus}</p>}
+                        </div>
 
-            <div className="card">
-                <h2>AI Inference Results</h2>
-                {patient && (
-                    <p><strong>Patient ID:</strong> {patient.id}</p>
-                )}
-                {aiResult ? (
-                    <div className="result-box">
-                        <p><strong>AI Outcome:</strong></p>
-                        <pre style={{ textAlign: 'left', backgroundColor: '#f4f4f4', padding: '10px' }}>
-                            {JSON.stringify(aiResult, null, 2)}
-                        </pre>
+                        {octResult ? (
+                            <div className="result-box">
+                                <p><strong>OCT Outcome:</strong></p>
+                                <pre className="result-pre">
+                                    {JSON.stringify(octResult, null, 2)}
+                                </pre>
+                            </div>
+                        ) : (
+                            <p className="placeholder-text">Upload an OCT image to see result.</p>
+                        )}
                     </div>
-                ) : (
-                    <p>Upload an image to see the AI analysis result.</p>
-                )}
-            </div>
+                </div>
 
-            <div className="card">
-                <h2>Image Upload</h2>
-                <input type="file" onChange={handleFileChange} />
-                <button onClick={handleUpload} style={{ marginLeft: '10px' }}>Upload & Predict</button>
-                {uploadStatus && <p>{uploadStatus}</p>}
+                {/* CFP Column */}
+                <div className="analysis-column">
+                    <div className="card">
+                        <h2>CFP AI Inference</h2>
+                        <div className="upload-box">
+                            <input type="file" onChange={(e) => handleFileChange(e, 'CFP')} />
+                            <button onClick={() => handleUpload('CFP')} className="primary-btn">Upload & Predict CFP</button>
+                            {cfpStatus && <p className="status-text">{cfpStatus}</p>}
+                        </div>
+
+                        {cfpResult ? (
+                            <div className="result-box">
+                                <p><strong>CFP Outcome:</strong></p>
+                                <pre className="result-pre">
+                                    {JSON.stringify(cfpResult, null, 2)}
+                                </pre>
+                            </div>
+                        ) : (
+                            <p className="placeholder-text">Upload a CFP image to see result.</p>
+                        )}
+                    </div>
+                </div>
             </div>
 
         </div>
     );
 }
+
 
 export default App;

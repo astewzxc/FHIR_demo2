@@ -13,3 +13,5 @@ SMART Launch:
     Login (standard dummy credentials).
     Verify redirection back to App.
 Check Data: Ensure Patient Name and Provider Name are displayed on the screen
+
+test patient id: 4e8ed886-fd5f-40bb-8feb-f339b04d853a

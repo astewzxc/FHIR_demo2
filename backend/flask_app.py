@@ -9,6 +9,12 @@ from flask_sqlalchemy import SQLAlchemy
 from datetime import datetime
 import requests
 from dotenv import load_dotenv
+import enum
+from sqlalchemy import (
+    DateTime, String, Enum as SAEnum, ForeignKey, Index
+)
+from sqlalchemy.dialects.mysql import BIGINT, JSON as MySQLJSON
+from sqlalchemy.orm import relationship
 
 # app setup
 # Sent static_folder to the vite build output
@@ -17,11 +23,11 @@ app.config['UPLOAD_FOLDER'] = os.path.join(os.getcwd(), 'uploads')
 os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
 
 load_dotenv()
-MY_SQL_URI = os.getenv("MY_SQL_URI")
+MYSQL_URI = os.getenv("MYSQL_URI")
 
 # MySQL Configuration
 # [IMPORTANT] Update with your MySQL credentials: mysql+pymysql://user:password@host/dbname
-app.config['SQLALCHEMY_DATABASE_URI'] = MY_SQL_URI
+app.config['SQLALCHEMY_DATABASE_URI'] = MYSQL_URI
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 
 db = SQLAlchemy(app)
@@ -32,6 +38,7 @@ class InferenceResult(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     patient_id = db.Column(db.String(100), nullable=False)
     image_path = db.Column(db.String(500), nullable=False)
+    image_type = db.Column(db.String(50), nullable=True) # Added to distinguish OCT/CFP
     ai_result = db.Column(db.JSON, nullable=False)
     timestamp = db.Column(db.DateTime, default=datetime.utcnow)
 
@@ -40,22 +47,23 @@ class InferenceResult(db.Model):
             "id": self.id,
             "patient_id": self.patient_id,
             "image_path": self.image_path,
+            "image_type": self.image_type,
             "ai_result": self.ai_result,
             "timestamp": self.timestamp.isoformat()
         }
 
 # Create tables
-# with app.app_context():
-#     try:
-#         db.create_all()
-#     except Exception as e:
-#         logging.error(f"Error creating database tables: {e}")
+with app.app_context():
+    try:
+        db.create_all()
+        logging.info("Database tables created/verified.")
+    except Exception as e:
+        logging.error(f"Error creating database tables: {e}")
 
 FlaskBeaker.setup_app(app)
 
 AI_SERVICE_URL = "http://127.0.0.1:8001/infer"
-# CFP_AI_SERVICE_URL = "https://cji102-model-test-133954051088.asia-east1.run.app/predict/cfp"
-# OCT_AI_SERVICE_URL = "https://cji102-model-test-133954051088.asia-east1.run.app/predict/oct"
+# AI_SERVICE_URL = "https://cji102-model-test-133954051088.asia-east1.run.app/predict"
 
 @app.route("/")
 @app.route("/index.html")
@@ -86,7 +94,9 @@ def upload_file():
 @app.route("/api/save-data", methods=["POST"])
 def save_data():
     data = request.json
-    logging.info(f"Received data: {data}")
+    # logging.info(f"Received data: {data}")
+    with open("request_data.json", "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
     return jsonify({"status": "success", "message": "Data received", "received": data}), 200
 
 @app.post("/api/predict")
@@ -94,6 +104,7 @@ def predict():
     data = request.get_json(silent=True) or {}
     image_path = data.get("image_path")
     patient_id = data.get("patient_id") # Receive patient_id from frontend
+    image_type = data.get("image_type") # Receive image_type (OCT/CFP)
 
     if not image_path:
         return jsonify({"error": "image_path is required"}), 400
@@ -102,20 +113,28 @@ def predict():
     #     # Flask -> FastAPI (AI Service)
     #     resp = requests.post(
     #         AI_SERVICE_URL,
-    #         json={"image_url": image_path}, # Assuming AI takes path in JSON
+    #         json={"image_url": image_path, "image_type": image_type}, 
     #         timeout=300,
     #     )
     #     resp.raise_for_status()
     #     result = resp.json()
     # except Exception as e:
     #     logging.error(f"AI service error: {e}")
-    #     # result = "AI service error or not running. (Mocked result for demo purposes)"
-    #     # For evaluation, let's keep it strict or provide a clearer error
     #     return jsonify({"error": "AI service error", "detail": str(e)}), 502
     
-    result = {"test": "response"}
+    # Mocked result for demo
+    result = {
+        "prediction": "Success",
+        "type": image_type,
+        "detail": "Normal" if image_type == "OCT" else "No signs of retinopathy"
+    }
 
-    record = InferenceResult(patient_id=patient_id, image_path=image_path, ai_result=result)
+    record = InferenceResult(
+        patient_id=patient_id, 
+        image_path=image_path, 
+        image_type=image_type, 
+        ai_result=result
+    )
     db.session.add(record)
     try:
         db.session.commit()
@@ -127,6 +146,7 @@ def predict():
     return jsonify({
         "image_path": image_path,
         "patient_id": patient_id,
+        "image_type": image_type,
         "ai_result": result,
         "db_status": "saved"
     })
