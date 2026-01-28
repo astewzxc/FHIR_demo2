@@ -279,9 +279,45 @@ function App() {
                                     <img src={octData.image_url} alt="OCT Analysis" className="analyzed-image" />
                                 </div>
                                 {octData.result ? (
-                                    <pre className="result-pre">
-                                        {JSON.stringify(octData.result, null, 2)}
-                                    </pre>
+                                    <div style={{ marginTop: '20px', background: 'white', padding: '24px', borderRadius: '12px', border: '1px solid #eef2f6', textAlign: 'left', boxShadow: '0 4px 12px rgba(0,0,0,0.05)' }}>
+                                        {octData.result.analysis ? (
+                                            <>
+                                                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginBottom: '16px' }}>
+                                                    {octData.result.analysis.high_risk?.map((risk, i) => (
+                                                        <span key={i} style={{ padding: '4px 12px', borderRadius: '20px', fontSize: '0.8rem', fontWeight: '700', background: '#fff5f5', color: '#e53e3e', border: '1px solid #feb2b2' }}>
+                                                            ⚠️ {risk.name} ({(risk.prob * 100).toFixed(1)}%)
+                                                        </span>
+                                                    ))}
+                                                    {octData.result.analysis.low_risk?.map((risk, i) => (
+                                                        <span key={i} style={{ padding: '4px 12px', borderRadius: '20px', fontSize: '0.8rem', fontWeight: '700', background: '#f0fff4', color: '#38a169', border: '1px solid #9ae6b4' }}>
+                                                            ✅ {risk.name}
+                                                        </span>
+                                                    ))}
+                                                </div>
+                                                <div style={{ fontSize: '1.1rem', lineHeight: '1.6', background: '#f8fbff', color: '#2c3e50', padding: '15px', borderRadius: '8px', borderLeft: '5px solid #48c774', marginBottom: '20px', whiteSpace: 'pre-line' }}>
+                                                    {octData.result.analysis.diagnosis_text}
+                                                </div>
+                                                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '15px', marginTop: '15px' }}>
+                                                    {octData.result.images?.cam_url && (
+                                                        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+                                                            <img src={octData.result.images.cam_url} alt="CAM" style={{ width: '100%', borderRadius: '8px', boxShadow: '0 2px 8px rgba(0,0,0,0.1)' }} />
+                                                            <span style={{ fontSize: '0.8rem', fontWeight: '700', color: '#64748b', marginTop: '8px' }}>Heatmap (CAM)</span>
+                                                        </div>
+                                                    )}
+                                                    {octData.result.images?.yolo_url && (
+                                                        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+                                                            <img src={octData.result.images.yolo_url} alt="YOLO" style={{ width: '100%', borderRadius: '8px', boxShadow: '0 2px 8px rgba(0,0,0,0.1)' }} />
+                                                            <span style={{ fontSize: '0.8rem', fontWeight: '700', color: '#64748b', marginTop: '8px' }}>Detection (YOLO)</span>
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            </>
+                                        ) : (
+                                            <pre className="result-pre">
+                                                {JSON.stringify(octData.result, null, 2)}
+                                            </pre>
+                                        )}
+                                    </div>
                                 ) : (
                                     <p className="analyzing-text">分析中...</p>
                                 )}
@@ -314,9 +350,45 @@ function App() {
                                     <img src={cfpData.image_url} alt="CFP Analysis" className="analyzed-image" />
                                 </div>
                                 {cfpData.result ? (
-                                    <pre className="result-pre">
-                                        {JSON.stringify(cfpData.result, null, 2)}
-                                    </pre>
+                                    <div style={{ marginTop: '20px', background: 'white', padding: '24px', borderRadius: '12px', border: '1px solid #eef2f6', textAlign: 'left', boxShadow: '0 4px 12px rgba(0,0,0,0.05)' }}>
+                                        {cfpData.result.analysis ? (
+                                            <>
+                                                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginBottom: '16px' }}>
+                                                    {cfpData.result.analysis.high_risk?.map((risk, i) => (
+                                                        <span key={i} style={{ padding: '4px 12px', borderRadius: '20px', fontSize: '0.8rem', fontWeight: '700', background: '#fff5f5', color: '#e53e3e', border: '1px solid #feb2b2' }}>
+                                                            ⚠️ {risk.name} ({(risk.prob * 100).toFixed(1)}%)
+                                                        </span>
+                                                    ))}
+                                                    {cfpData.result.analysis.low_risk?.map((risk, i) => (
+                                                        <span key={i} style={{ padding: '4px 12px', borderRadius: '20px', fontSize: '0.8rem', fontWeight: '700', background: '#f0fff4', color: '#38a169', border: '1px solid #9ae6b4' }}>
+                                                            ✅ {risk.name}
+                                                        </span>
+                                                    ))}
+                                                </div>
+                                                <div style={{ fontSize: '1.1rem', lineHeight: '1.6', background: '#f8fbff', color: '#2c3e50', padding: '15px', borderRadius: '8px', borderLeft: '5px solid #48c774', marginBottom: '20px', whiteSpace: 'pre-line' }}>
+                                                    {cfpData.result.analysis.diagnosis_text}
+                                                </div>
+                                                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '15px', marginTop: '15px' }}>
+                                                    {cfpData.result.images?.cam_url && (
+                                                        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+                                                            <img src={cfpData.result.images.cam_url} alt="CAM" style={{ width: '100%', borderRadius: '8px', boxShadow: '0 2px 8px rgba(0,0,0,0.1)' }} />
+                                                            <span style={{ fontSize: '0.8rem', fontWeight: '700', color: '#64748b', marginTop: '8px' }}>Heatmap (CAM)</span>
+                                                        </div>
+                                                    )}
+                                                    {cfpData.result.images?.yolo_url && (
+                                                        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+                                                            <img src={cfpData.result.images.yolo_url} alt="YOLO" style={{ width: '100%', borderRadius: '8px', boxShadow: '0 2px 8px rgba(0,0,0,0.1)' }} />
+                                                            <span style={{ fontSize: '0.8rem', fontWeight: '700', color: '#64748b', marginTop: '8px' }}>Detection (YOLO)</span>
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            </>
+                                        ) : (
+                                            <pre className="result-pre">
+                                                {JSON.stringify(cfpData.result, null, 2)}
+                                            </pre>
+                                        )}
+                                    </div>
                                 ) : (
                                     <p className="analyzing-text">分析中...</p>
                                 )}

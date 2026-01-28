@@ -56,7 +56,7 @@ if not MYSQL_URI:
 import google.auth
 
 # GCS Configuration
-GCS_BUCKET_NAME = os.getenv("GCS_BUCKET_NAME")
+GCS_BUCKET_NAME = os.getenv("GCS_BUCKET_NAME", "cji10212fhir")
 # Initialize client once at the top level
 storage_client = storage.Client()
 
@@ -198,7 +198,12 @@ with app.app_context():
 
 FlaskBeaker.setup_app(app)
 
-AI_SERVICE_URL = os.getenv("AI_SERVICE_URL", "http://127.0.0.1:8001/infer")
+# AI Service URL - ensure this is the base URL only
+AI_SERVICE_URL = os.getenv("AI_SERVICE_URL", "https://cji102-model-test-133954051088.asia-east1.run.app")
+
+# Safety check: if the env var is still the old local one, force the new one
+if "127.0.0.1" in AI_SERVICE_URL or "localhost" in AI_SERVICE_URL:
+    AI_SERVICE_URL = "https://cji102-model-test-133954051088.asia-east1.run.app"
 
 @app.route("/")
 @app.route("/index.html")
@@ -224,13 +229,13 @@ def get_latest_request(patient_id):
     sorted_images = sorted(req.images, key=lambda x: x.id, reverse=True)
     for img in sorted_images:
         res = img.inference_result
-        # Generate fresh signed URL on demand
-        signed_url = generate_signed_url(img.image_path)
+        # Use the specific URL format requested by the user for frontend display
+        formatted_url = f"https://storage.cloud.google.com/{GCS_BUCKET_NAME}/{img.image_path}"
         images_data.append({
             "id": img.id,
             "modality": img.modality.value,
             "image_path": img.image_path, # This is the blob name
-            "image_url": signed_url or img.image_path, 
+            "image_url": formatted_url, 
             "result": res.result_json if res else None,
             "status": res.status.value if res else None
         })
@@ -254,13 +259,13 @@ def get_patient_history(patient_id):
         sorted_images = sorted(req.images, key=lambda x: x.id, reverse=True)
         for img in sorted_images:
             res = img.inference_result
-            # Generate fresh signed URL on demand
-            signed_url = generate_signed_url(img.image_path)
+            # Use the specific URL format requested by the user for frontend display
+            formatted_url = f"https://storage.cloud.google.com/{GCS_BUCKET_NAME}/{img.image_path}"
             images_data.append({
                 "id": img.id,
                 "modality": img.modality.value,
                 "image_path": img.image_path, # This is the blob name
-                "image_url": signed_url or img.image_path,
+                "image_url": formatted_url,
                 "result": res.result_json if res else None,
                 "status": res.status.value if res else None
             })
@@ -312,8 +317,10 @@ def upload_file():
 
     # Use Taipei time for filename
     taipei_now = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=8)))
-    filename = f"{taipei_now.strftime('%Y%m%d%H%M%S')}_{file.filename}"
-    blob_name = f"Input_Images/{modality}/{filename}"
+    # Replace any underscores in the original filename with hyphens as well
+    safe_origin_name = file.filename.replace("_", "-")
+    filename = f"{taipei_now.strftime('%Y%m%d%H%M%S')}-{safe_origin_name}"
+    blob_name = f"Input/{modality}/{filename}"
     
     bucket = storage_client.bucket(GCS_BUCKET_NAME)
     blob = bucket.blob(blob_name)
@@ -341,7 +348,7 @@ def upload_file():
 @app.post("/api/predict")
 def predict():
     data = request.get_json(silent=True) or {}
-    image_path = data.get("image_path")
+    image_path = data.get("image_path") # This is our blob name
     request_id = data.get("request_id")
     modality = data.get("image_type") # OCT or CFP
 
@@ -353,42 +360,66 @@ def predict():
     except KeyError:
         return jsonify({"error": f"Invalid modality: {modality}"}), 400
 
-    # Create Image record
+    # 1. Create Image record
     new_img = Image(request_id=request_id, modality=modality_enum, image_path=image_path)
     db.session.add(new_img)
     db.session.flush() # Get img ID
 
-    # Create InferenceResult record (initially queued)
+    # 2. Create InferenceResult record (initially queued)
     result_record = InferenceResult(
         image_id=new_img.id,
         status=InferStatusEnum.processing
     )
     db.session.add(result_record)
+    db.session.commit()
 
-    # Perform prediction
-    # Mocked result for demo
-    result = {
-        "prediction": "Success",
-        "type": modality,
-        "detail": "Normal" if modality == "OCT" else "No signs of retinopathy"
+    # 3. Call External AI Service
+    # Use the native GCS URI format as requested by the user
+    gs_uri = f"gs://{GCS_BUCKET_NAME}/{image_path}"
+    
+    external_payload = {
+        "image_gcs_path": gs_uri,
+        "request_id": f"req-{request_id}-{new_img.id}"
     }
 
-    result_record.status = InferStatusEnum.success
-    result_record.result_json = result
+    try:
+        # Map modality to service path (Assuming /predict/cfp for both or specific routes)
+        service_path = "/predict/cfp" if modality == "CFP" else "/predict/oct" # Update as needed
+        response = requests.post(
+            f"{AI_SERVICE_URL}{service_path}",
+            json=external_payload,
+            timeout=60
+        )
+        
+        if response.status_code == 200:
+            result = response.json()
+            result_record.status = InferStatusEnum.success
+            # Store the shared analysis object or whole JSON
+            result_record.result_json = result
+        else:
+            result_record.status = InferStatusEnum.failed
+            result = {"error": f"AI service returned {response.status_code}", "detail": response.text}
+            result_record.result_json = result
+            
+    except Exception as e:
+        logging.error(f"Error calling AI service: {e}")
+        result_record.status = InferStatusEnum.failed
+        result_record.result_json = {"error": str(e)}
 
+    # 4. Final Commit
     try:
         db.session.commit()
     except Exception as e:
         db.session.rollback()
         logging.error(f"Error saving to database: {e}")
-        return jsonify({"error": "Failed to save to database", "detail": str(e)}), 500
+        return jsonify({"error": "Failed to save result to database", "detail": str(e)}), 500
 
     return jsonify({
         "image_path": image_path,
         "request_id": request_id,
         "modality": modality,
-        "ai_result": result,
-        "db_status": "saved"
+        "ai_result": result_record.result_json,
+        "status": result_record.status.value
     })
 
 
