@@ -276,8 +276,8 @@ function App() {
                                             alt="Base"
                                             className="base-image"
                                         />
-                                        {!sideBySide && showCam && result?.images?.cam_url && (
-                                            <img src={result.images.cam_url} alt="Heatmap" className="overlay-image" style={{ opacity: camOpacity }} />
+                                        {!sideBySide && showCam && result?.images?.cam_raw_url && (
+                                            <img src={result.images.cam_raw_url} alt="Heatmap" className="overlay-image" style={{ opacity: camOpacity }} />
                                         )}
                                         {!sideBySide && showYolo && isDR && result?.images?.yolo_url && (
                                             <img src={result.images.yolo_url} alt="Detection" className="overlay-image" style={{ opacity: yoloOpacity }} />
@@ -286,9 +286,9 @@ function App() {
                                 ) : <div style={{ color: '#ccc', textAlign: 'center', padding: '60px' }}>尚未上傳影像</div>}
                             </div>
 
-                            {sideBySide && result?.images?.cam_url && (
+                            {sideBySide && result?.images?.cam_raw_url && (
                                 <div className="main-image-wrapper" style={{ marginTop: '10px' }}>
-                                    <img src={result.images.cam_url} alt="Heatmap View" className="base-image" />
+                                    <img src={result.images.cam_raw_url} alt="Heatmap View" className="base-image" />
                                 </div>
                             )}
 
@@ -421,12 +421,12 @@ function App() {
                                 </p>
                             </div>
 
-                            {(result?.images?.cam_url || result?.images?.yolo_url) && (
+                            {(result?.images?.cam_raw_url || result?.images?.yolo_url) && (
                                 <div className="thumbnail-row">
-                                    {result?.images?.cam_url && (
+                                    {result?.images?.cam_raw_url && (
                                         <div className="thumbnail-item">
                                             <span className="item-label">Heatmap</span>
-                                            <img src={result.images.cam_url} alt="Heatmap" />
+                                            <img src={result.images.cam_raw_url} alt="Heatmap" />
                                         </div>
                                     )}
                                     {result?.images?.yolo_url && (
