@@ -4,7 +4,7 @@ import logging
 import os
 import json
 from flask import Flask, send_from_directory, request, jsonify, session
-from backend.flaskbeaker import FlaskBeaker 
+from flaskbeaker import FlaskBeaker 
 from flask_sqlalchemy import SQLAlchemy
 from datetime import datetime
 import requests

@@ -39,6 +39,7 @@ RUN mkdir -p uploads session_data
 
 # Set environment variables
 ENV FLASK_APP=backend/flask_app.py
+ENV PYTHONPATH=/app/backend
 ENV PORT=8080
 
 # Expose port 8080
