@@ -1,6 +1,12 @@
 #!/usr/bin/env python3
 
 import logging
+import sys
+
+# Configure logging at the top level for Cloud Run/Gunicorn
+logging.basicConfig(level=logging.DEBUG, stream=sys.stdout)
+logger = logging.getLogger(__name__)
+
 import os
 import json
 from flask import Flask, send_from_directory, request, jsonify, session
@@ -15,6 +21,8 @@ from sqlalchemy import (
 )
 from sqlalchemy.dialects.mysql import BIGINT, JSON as MySQLJSON
 from sqlalchemy.orm import relationship
+from google.cloud import storage
+import datetime
 
 # app setup
 # Sent static_folder to the vite build output
@@ -22,8 +30,149 @@ app = Flask(__name__, static_folder="../frontend/dist", static_url_path="/")
 app.config['UPLOAD_FOLDER'] = os.path.join(os.getcwd(), 'uploads')
 os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
 
-load_dotenv()
+# 強制從檔案所在目錄載入 .env
+env_path = os.path.join(os.path.dirname(__file__), '.env')
+load_dotenv(env_path)
+
+# Cloud SQL / Database Configuration
+INSTANCE_CONNECTION_NAME = os.getenv("INSTANCE_CONNECTION_NAME")
+DB_USER = os.getenv("DB_USER")
+DB_PASS = os.getenv("DB_PASS")
+DB_NAME = os.getenv("DB_NAME")
+GCS_BUCKET_NAME = os.getenv("GCS_BUCKET_NAME")
+
+# 預設從環境編數讀取，若有 Cloud SQL 則覆蓋
 MYSQL_URI = os.getenv("MYSQL_URI")
+
+if INSTANCE_CONNECTION_NAME:
+    # Cloud Run to Cloud SQL (Unix Socket)
+    MYSQL_URI = f"mysql+pymysql://{DB_USER}:{DB_PASS}@/{DB_NAME}?unix_socket=/cloudsql/{INSTANCE_CONNECTION_NAME}"
+
+logging.info(f"Database URI set (masked): {str(MYSQL_URI).replace(DB_PASS or 'EMPTY', '********') if MYSQL_URI else 'None'}")
+
+if not MYSQL_URI:
+    logging.warning("MYSQL_URI is not set. Database connection will fail unless running on Cloud Run with proper env vars.")
+
+import google.auth
+
+# GCS Configuration
+GCS_BUCKET_NAME = os.getenv("GCS_BUCKET_NAME")
+# Initialize client once at the top level
+storage_client = storage.Client()
+
+def get_service_account_email():
+    """Attempts to get the service account email using various robust methods."""
+    # 1. Manual override (Best for local debugging)
+    env_email = os.getenv("SERVICE_ACCOUNT_EMAIL")
+    if env_email:
+        return env_email
+
+    # 2. Try the client's own metadata (Official way)
+    try:
+        if storage_client._credentials and hasattr(storage_client._credentials, "service_account_email"):
+            if storage_client._credentials.service_account_email:
+                return storage_client._credentials.service_account_email
+    except Exception:
+        pass
+
+    # 3. Try google-auth (Native way)
+    try:
+        import google.auth
+        credentials, project = google.auth.default()
+        # On some platforms, email is in the service_account_email property
+        if hasattr(credentials, 'service_account_email') and credentials.service_account_email:
+            return credentials.service_account_email
+        # Sometimes it needs to be refreshed
+        if hasattr(credentials, 'refresh'):
+            from google.auth.transport.requests import Request
+            credentials.refresh(Request())
+            if hasattr(credentials, 'service_account_email') and credentials.service_account_email:
+                return credentials.service_account_email
+    except Exception:
+        pass
+
+    # 4. Fallback to Metadata Server (Cloud Run / GCE)
+    try:
+        response = requests.get(
+            "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/email",
+            headers={"Metadata-Flavor": "Google"},
+            timeout=1
+        )
+        if response.status_code == 200:
+            email = response.text
+            logging.info(f"Detected service account email via metadata: {email}")
+            return email
+    except Exception:
+        pass
+    
+    logging.warning("COULD NOT DETECT service account email for GCS signing!")
+    return None
+
+def generate_signed_url(blob_name):
+    """Generates a v4 signed URL for a GCS blob using IAM impersonation if needed."""
+    if not GCS_BUCKET_NAME or not blob_name:
+        logging.warning("generate_signed_url: Missing bucket name or blob name")
+        return None
+    
+    # Handle legacy records or cleaning
+    if "storage.googleapis.com/" in blob_name:
+        try:
+            if f"{GCS_BUCKET_NAME}/" in blob_name:
+                blob_name = blob_name.split(f"{GCS_BUCKET_NAME}/")[-1].split("?")[0]
+            else:
+                return blob_name
+        except Exception:
+            pass
+
+    service_account_email = get_service_account_email()
+
+    try:
+        # 1. Try standard signing (Works if GOOGLE_APPLICATION_CREDENTIALS points to a JSON key)
+        bucket = storage_client.bucket(GCS_BUCKET_NAME)
+        blob = bucket.blob(blob_name)
+        url = blob.generate_signed_url(
+            version="v4",
+            expiration=datetime.timedelta(hours=24),
+            method="GET",
+            service_account_email=service_account_email
+        )
+        return url
+    except Exception as e:
+        # 2. If it complains about private key, use IAM impersonation (Standard for Cloud Run)
+        if "private key" in str(e).lower() and service_account_email:
+            logging.info(f"Standard signing failed (no private key). Attempting IAM impersonation for {service_account_email}...")
+            try:
+                from google.auth import impersonated_credentials
+                from google.auth.transport.requests import Request
+                
+                source_credentials, project = google.auth.default()
+                target_credentials = impersonated_credentials.Credentials(
+                    source_credentials=source_credentials,
+                    target_principal=service_account_email,
+                    target_scopes=["https://www.googleapis.com/auth/cloud-platform"],
+                )
+                
+                # Refresh to get a token
+                target_credentials.refresh(Request())
+                
+                # Create a client using the impersonated credentials
+                impersonated_storage_client = storage.Client(credentials=target_credentials)
+                impersonated_blob = impersonated_storage_client.bucket(GCS_BUCKET_NAME).blob(blob_name)
+                
+                url = impersonated_blob.generate_signed_url(
+                    version="v4",
+                    expiration=datetime.timedelta(hours=24),
+                    method="GET"
+                )
+                return url
+            except Exception as impersonation_err:
+                logging.error(f"IAM Impersonation signing failed: {impersonation_err}")
+                error_msg = str(impersonation_err)
+        else:
+            error_msg = str(e)
+            
+        logging.error(f"FATAL: Signing failed for {blob_name}. Final error: {error_msg}")
+        return f"/error-signing-image?error={requests.utils.quote(error_msg)}"
 
 from data_model import db, InferenceRequest, Image, InferenceResult, ModalityEnum, InferStatusEnum, LateralEnum
 
@@ -33,7 +182,13 @@ app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 
 db.init_app(app)
 
-# Create tables
+# Configure logging
+logging.basicConfig(level=logging.DEBUG, stream=sys.stdout)
+if "gunicorn" in os.environ.get("SERVER_SOFTWARE", ""):
+    gunicorn_logger = logging.getLogger("gunicorn.error")
+    app.logger.handlers = gunicorn_logger.handlers
+    app.logger.setLevel(gunicorn_logger.level)
+
 with app.app_context():
     try:
         db.create_all()
@@ -65,15 +220,17 @@ def get_latest_request(patient_id):
         return jsonify({"message": "No records found"}), 404
     
     images_data = []
-    for img in req.images:
+    # Sort images by latest ID first
+    sorted_images = sorted(req.images, key=lambda x: x.id, reverse=True)
+    for img in sorted_images:
         res = img.inference_result
-        # Get filename from absolute path
-        filename = os.path.basename(img.image_path)
+        # Generate fresh signed URL on demand
+        signed_url = generate_signed_url(img.image_path)
         images_data.append({
             "id": img.id,
             "modality": img.modality.value,
-            "image_path": img.image_path,
-            "image_url": f"/uploads/{filename}",
+            "image_path": img.image_path, # This is the blob name
+            "image_url": signed_url or img.image_path, 
             "result": res.result_json if res else None,
             "status": res.status.value if res else None
         })
@@ -93,14 +250,17 @@ def get_patient_history(patient_id):
     history_data = []
     for req in requests_records:
         images_data = []
-        for img in req.images:
+        # Sort images by latest ID first
+        sorted_images = sorted(req.images, key=lambda x: x.id, reverse=True)
+        for img in sorted_images:
             res = img.inference_result
-            filename = os.path.basename(img.image_path)
+            # Generate fresh signed URL on demand
+            signed_url = generate_signed_url(img.image_path)
             images_data.append({
                 "id": img.id,
                 "modality": img.modality.value,
-                "image_path": img.image_path,
-                "image_url": f"/uploads/{filename}",
+                "image_path": img.image_path, # This is the blob name
+                "image_url": signed_url or img.image_path,
                 "result": res.result_json if res else None,
                 "status": res.status.value if res else None
             })
@@ -143,17 +303,38 @@ def upload_file():
     if 'file' not in request.files:
         return jsonify({'error': 'No file part'}), 400
     file = request.files['file']
+    modality = request.form.get('modality', 'Unknown')
     if file.filename == '':
         return jsonify({'error': 'No selected file'}), 400
     
-    filename = file.filename
-    file_path = os.path.join(app.config['UPLOAD_FOLDER'], filename)
-    file.save(file_path)
-    return jsonify({
-        'message': 'File uploaded successfully', 
-        'filename': filename,
-        'file_path': file_path
-    }), 200
+    if not GCS_BUCKET_NAME:
+        return jsonify({'error': 'GCS_BUCKET_NAME is not configured'}), 500
+
+    filename = f"{datetime.datetime.now().strftime('%Y%m%d%H%M%S')}_{file.filename}"
+    blob_name = f"Input_Images/{modality}/{filename}"
+    
+    bucket = storage_client.bucket(GCS_BUCKET_NAME)
+    blob = bucket.blob(blob_name)
+    
+    try:
+        # Upload from stream to avoid local storage
+        blob.upload_from_file(file.stream, content_type=file.content_type)
+        
+        # Generate Signed URL (authenticated URL)
+        signed_url = generate_signed_url(blob_name)
+        
+        return jsonify({
+            'message': 'File uploaded successfully to GCS', 
+            'filename': filename,
+            'signed_url': signed_url,
+            'file_path': blob_name # Store the BLOB NAME in the DB, not the signed_url
+        }), 200
+    except Exception as e:
+        logging.error(f"GCS Upload Error: {str(e)}")
+        return jsonify({
+            'error': 'Failed to upload to GCS',
+            'detail': str(e)
+        }), 500
 
 @app.post("/api/predict")
 def predict():
@@ -212,15 +393,59 @@ def predict():
 
 @app.get("/debug")
 def debug():
+    # Test GCS connection
+    gcs_status = "Unknown"
+    test_signed_url = "N/A"
+    sign_error = "None"
+    
+    if GCS_BUCKET_NAME:
+        try:
+            bucket = storage_client.get_bucket(GCS_BUCKET_NAME)
+            gcs_status = f"Accessible (Location: {bucket.location})"
+            # Test signing a dummy path
+            test_signed_url = generate_signed_url("test_ping.png")
+            if test_signed_url and "storage.googleapis.com" in test_signed_url and "X-Goog-Algorithm=" not in test_signed_url:
+                sign_error = "URL generated but missing signing parameters (IAM role likely missing)"
+        except Exception as e:
+            gcs_status = f"Error: {str(e)}"
+            sign_error = str(e)
+
+    # Database Masking
+    masked_uri = str(MYSQL_URI)
+    if DB_PASS and DB_PASS in masked_uri:
+        masked_uri = masked_uri.replace(DB_PASS, "********")
+
     return {
-        "flask_session_type": str(type(session)),
-        "has_beaker_in_environ": "beaker.session" in request.environ,
-        "beaker_session_type": str(type(request.environ.get("beaker.session")))
+        "status": "online",
+        "env": {
+            "env_file_exists": os.path.exists(env_path),
+            "gcs_bucket": GCS_BUCKET_NAME,
+            "instance_connection": INSTANCE_CONNECTION_NAME,
+            "ai_service_url": AI_SERVICE_URL
+        },
+        "gcs_diagnostics": {
+            "connection": gcs_status,
+            "calculated_email": get_service_account_email(),
+            "test_sign_result": test_signed_url,
+            "last_sign_error": sign_error
+        },
+        "database": {
+            "uri": masked_uri,
+            "sqlalchemy_type": str(type(db))
+        },
+        "session": {
+            "flask_type": str(type(session)),
+            "beaker_active": "beaker.session" in request.environ
+        }
     }
+
+@app.get("/error-signing-image")
+def error_signing_image():
+    err = request.args.get("error", "Unknown signing error")
+    return f"<h3>Image Signing Failed</h3><p>Error: {err}</p><p><b>Next Step:</b> Please ensure the <b>'IAM Service Account Credentials API'</b> is enabled in your Google Cloud Project library, and that the service account has the <b>'Service Account Token Creator'</b> role on the project.</p>", 500
 
 # start the app
 if '__main__' == __name__:
-    logging.basicConfig(level=logging.DEBUG)
     app.run(debug=True, port=8000)
 
 
