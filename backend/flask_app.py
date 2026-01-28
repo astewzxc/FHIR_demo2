@@ -1,6 +1,12 @@
 #!/usr/bin/env python3
 
 import logging
+import sys
+
+# Configure logging at the top level for Cloud Run/Gunicorn
+logging.basicConfig(level=logging.DEBUG, stream=sys.stdout)
+logger = logging.getLogger(__name__)
+
 import os
 import json
 from flask import Flask, send_from_directory, request, jsonify, session
@@ -10,7 +16,6 @@ from datetime import datetime
 import requests
 from dotenv import load_dotenv
 import enum
-import sys
 from sqlalchemy import (
     DateTime, String, Enum as SAEnum, ForeignKey, Index
 )
@@ -52,6 +57,7 @@ import google.auth
 
 # GCS Configuration
 GCS_BUCKET_NAME = os.getenv("GCS_BUCKET_NAME")
+# Initialize client once at the top level
 storage_client = storage.Client()
 
 def get_service_account_email():
@@ -93,34 +99,37 @@ def get_service_account_email():
             timeout=1
         )
         if response.status_code == 200:
-            return response.text
+            email = response.text
+            logging.info(f"Detected service account email via metadata: {email}")
+            return email
     except Exception:
         pass
     
+    logging.warning("COULD NOT DETECT service account email for GCS signing!")
     return None
 
 def generate_signed_url(blob_name):
-    """Generates a v4 signed URL for a GCS blob."""
+    """Generates a v4 signed URL for a GCS blob using IAM impersonation if needed."""
     if not GCS_BUCKET_NAME or not blob_name:
+        logging.warning("generate_signed_url: Missing bucket name or blob name")
         return None
     
-    # Handle legacy records where image_path might be a full URL
-    if "storage.googleapis.com" in blob_name:
+    # Handle legacy records or cleaning
+    if "storage.googleapis.com/" in blob_name:
         try:
             if f"{GCS_BUCKET_NAME}/" in blob_name:
                 blob_name = blob_name.split(f"{GCS_BUCKET_NAME}/")[-1].split("?")[0]
             else:
-                return blob_name # Return as is if it's from another bucket
+                return blob_name
         except Exception:
-            return blob_name
+            pass
 
-    bucket = storage_client.bucket(GCS_BUCKET_NAME)
-    blob = bucket.blob(blob_name)
-
-    # Required for Cloud Run IAM-based signing
     service_account_email = get_service_account_email()
 
     try:
+        # 1. Try standard signing (Works if GOOGLE_APPLICATION_CREDENTIALS points to a JSON key)
+        bucket = storage_client.bucket(GCS_BUCKET_NAME)
+        blob = bucket.blob(blob_name)
         url = blob.generate_signed_url(
             version="v4",
             expiration=datetime.timedelta(hours=24),
@@ -129,14 +138,41 @@ def generate_signed_url(blob_name):
         )
         return url
     except Exception as e:
-        error_msg = str(e)
-        logging.error(f"GCS Signing Error for {blob_name}: {error_msg}")
-        # Explicit reminder for IAM permissions
-        if "Service Account Token Creator" in error_msg or "private key" in error_msg:
-            logging.error("ACTION REQUIRED: Grant 'Service Account Token Creator' role to the service account.")
-        
-        # Fallback to public URL (will fail if bucket is private, but helps identify signing issue)
-        return f"https://storage.googleapis.com/{GCS_BUCKET_NAME}/{blob_name}"
+        # 2. If it complains about private key, use IAM impersonation (Standard for Cloud Run)
+        if "private key" in str(e).lower() and service_account_email:
+            logging.info(f"Standard signing failed (no private key). Attempting IAM impersonation for {service_account_email}...")
+            try:
+                from google.auth import impersonated_credentials
+                from google.auth.transport.requests import Request
+                
+                source_credentials, project = google.auth.default()
+                target_credentials = impersonated_credentials.Credentials(
+                    source_credentials=source_credentials,
+                    target_principal=service_account_email,
+                    target_scopes=["https://www.googleapis.com/auth/cloud-platform"],
+                )
+                
+                # Refresh to get a token
+                target_credentials.refresh(Request())
+                
+                # Create a client using the impersonated credentials
+                impersonated_storage_client = storage.Client(credentials=target_credentials)
+                impersonated_blob = impersonated_storage_client.bucket(GCS_BUCKET_NAME).blob(blob_name)
+                
+                url = impersonated_blob.generate_signed_url(
+                    version="v4",
+                    expiration=datetime.timedelta(hours=24),
+                    method="GET"
+                )
+                return url
+            except Exception as impersonation_err:
+                logging.error(f"IAM Impersonation signing failed: {impersonation_err}")
+                error_msg = str(impersonation_err)
+        else:
+            error_msg = str(e)
+            
+        logging.error(f"FATAL: Signing failed for {blob_name}. Final error: {error_msg}")
+        return f"/error-signing-image?error={requests.utils.quote(error_msg)}"
 
 from data_model import db, InferenceRequest, Image, InferenceResult, ModalityEnum, InferStatusEnum, LateralEnum
 
@@ -184,7 +220,9 @@ def get_latest_request(patient_id):
         return jsonify({"message": "No records found"}), 404
     
     images_data = []
-    for img in req.images:
+    # Sort images by latest ID first
+    sorted_images = sorted(req.images, key=lambda x: x.id, reverse=True)
+    for img in sorted_images:
         res = img.inference_result
         # Generate fresh signed URL on demand
         signed_url = generate_signed_url(img.image_path)
@@ -212,7 +250,9 @@ def get_patient_history(patient_id):
     history_data = []
     for req in requests_records:
         images_data = []
-        for img in req.images:
+        # Sort images by latest ID first
+        sorted_images = sorted(req.images, key=lambda x: x.id, reverse=True)
+        for img in sorted_images:
             res = img.inference_result
             # Generate fresh signed URL on demand
             signed_url = generate_signed_url(img.image_path)
@@ -399,9 +439,13 @@ def debug():
         }
     }
 
+@app.get("/error-signing-image")
+def error_signing_image():
+    err = request.args.get("error", "Unknown signing error")
+    return f"<h3>Image Signing Failed</h3><p>Error: {err}</p><p><b>Next Step:</b> Please ensure the <b>'IAM Service Account Credentials API'</b> is enabled in your Google Cloud Project library, and that the service account has the <b>'Service Account Token Creator'</b> role on the project.</p>", 500
+
 # start the app
 if '__main__' == __name__:
-    logging.basicConfig(level=logging.DEBUG)
     app.run(debug=True, port=8000)
 
 
