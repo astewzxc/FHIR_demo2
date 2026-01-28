@@ -15,11 +15,19 @@ function App() {
     const [isPractitioner, setIsPractitioner] = useState(false);
     const [selectedLateral, setSelectedLateral] = useState("Left");
 
-    // States for OCT
+    // UI States
+    const [activeTab, setActiveTab] = useState('CFP');
+
+    // CFP Specific Viewer States
+    const [showCam, setShowCam] = useState(true);
+    const [showYolo, setShowYolo] = useState(false);
+    const [camOpacity, setCamOpacity] = useState(0.5);
+    const [yoloOpacity, setYoloOpacity] = useState(0.8);
+    const [sideBySide, setSideBySide] = useState(false);
+
+    // States for Upload
     const [octFile, setOctFile] = useState(null);
     const [octStatus, setOctStatus] = useState("");
-
-    // States for CFP
     const [cfpFile, setCfpFile] = useState(null);
     const [cfpStatus, setCfpStatus] = useState("");
 
@@ -95,7 +103,7 @@ function App() {
 
         const formData = new FormData();
         formData.append("file", selectedFile);
-        formData.append("modality", type); // Add modality (OCT or CFP)
+        formData.append("modality", type);
 
         try {
             setStatus("Uploading...");
@@ -108,7 +116,6 @@ function App() {
                 const data = await response.json();
                 setStatus("Upload successful. Running AI inference...");
 
-                // Trigger AI Prediction
                 const predictResponse = await fetch("/api/predict", {
                     method: "POST",
                     headers: { 'Content-Type': 'application/json' },
@@ -121,7 +128,7 @@ function App() {
 
                 if (predictResponse.ok) {
                     setStatus("Prediction complete.");
-                    fetchLatestRecord(patient.id); // Refresh to show results
+                    fetchLatestRecord(patient.id);
                 } else {
                     const err = await predictResponse.json();
                     setStatus("AI Inference failed: " + (err.detail || err.error || "Unknown error"));
@@ -136,30 +143,22 @@ function App() {
         }
     };
 
-
     useEffect(() => {
         FHIR.oauth2.ready()
             .then(client => {
-                let patientData = null;
-                let practitionerData = null;
-
-                // Get Patient
                 const p1 = client.patient.read().then(
                     (pt) => {
                         setPatient(pt);
-                        patientData = pt;
                         fetchLatestRecord(pt.id);
                     },
                     (err) => setError("Could not fetch patient: " + err)
                 );
 
-                // Get Provider (User) - if available
                 let p2 = Promise.resolve();
                 if (client.user.id) {
                     p2 = client.user.read().then(
                         (user) => {
                             setPractitioner(user);
-                            practitionerData = user;
                             setIsPractitioner(user.resourceType === 'Practitioner');
                         },
                         (err) => console.log("Could not fetch user: " + err)
@@ -168,21 +167,6 @@ function App() {
 
                 Promise.all([p1, p2]).then(() => {
                     setLoading(false);
-                    // After both are fetched, send to backend
-                    // if (patientData || practitionerData) {
-                    //     fetch('/api/save-data', {
-                    //         method: 'POST',
-                    //         headers: { 'Content-Type': 'application/json' },
-                    //         body: JSON.stringify({
-                    //             patient: patientData,
-                    //             practitioner: practitionerData,
-                    //             timestamp: new Date().toISOString()
-                    //         }),
-                    //     })
-                    //         .then(response => response.json())
-                    //         .then(data => console.log('Data saved to backend:', data))
-                    //         .catch((error) => console.error('Error saving data:', error));
-                    // }
                 });
             })
             .catch((err) => {
@@ -192,246 +176,230 @@ function App() {
             });
     }, []);
 
-    if (loading) return <div>Loading SMART Context...</div>;
-    if (error) return <div className="error">{error}</div>;
+    if (loading) return <div className="loading-screen">Loading Medical Environment...</div>;
+    if (error) return <div className="error-screen">{error}</div>;
 
-    const octData = selectedRecord?.images?.find(img => img.modality === 'OCT');
     const cfpData = selectedRecord?.images?.find(img => img.modality === 'CFP');
+    const result = cfpData?.result;
+    const analysis = result?.analysis;
 
     return (
         <div className="container">
-            <div className="header">
-                <h1>SMART on FHIR Demo</h1>
+            <header className="header">
+                <div>
+                    <h1>AI Medical Diagnosis Support</h1>
+                    <p style={{ color: '#666', fontSize: '0.9rem' }}>Smart on FHIR Integrated Platform</p>
+                </div>
                 <div className="header-buttons">
-                    <button onClick={fetchHistory} className="history-btn">查詢歷史紀錄</button>
+                    <button onClick={fetchHistory} className="history-btn">歷史紀錄</button>
                     {isPractitioner && (
-                        <div className="new-record-box">
+                        <div className="new-record-box" style={{ marginLeft: '15px' }}>
                             <select
                                 value={selectedLateral}
                                 onChange={(e) => setSelectedLateral(e.target.value)}
                                 className="lateral-select"
                             >
-                                <option value="Left">左眼 (Left)</option>
-                                <option value="Right">右眼 (Right)</option>
+                                <option value="Left">左眼 (Left Eye)</option>
+                                <option value="Right">右眼 (Right Eye)</option>
                             </select>
-                            <button onClick={handleCreateRecord} className="new-record-btn">新增診斷紀錄</button>
+                            <button onClick={handleCreateRecord} className="new-record-btn">新診察</button>
                         </div>
                     )}
                 </div>
-            </div>
+            </header>
 
-            <div className="info-section">
+            {/* Patient & Practitioner Info - ALWAYS VISIBLE */}
+            <section className="info-section">
                 <div className="card">
-                    <h2>Patient Data</h2>
+                    <span className="item-label">Patient Info</span>
                     {patient ? (
-                        <div>
-                            <p><strong>Name:</strong> {patient.name?.[0]?.text || `${patient.name?.[0]?.given?.join(" ")} ${patient.name?.[0]?.family}`}</p>
+                        <div style={{ display: 'flex', gap: '30px' }}>
+                            <p><strong>Name:</strong> {patient.name?.[0]?.text}</p>
                             <p><strong>Gender:</strong> {patient.gender}</p>
                             <p><strong>DOB:</strong> {patient.birthDate}</p>
-                            <p><strong>ID:</strong> {patient.id}</p>
                         </div>
-                    ) : (
-                        <p>No patient selected.</p>
-                    )}
+                    ) : <p>Loading Patient Data...</p>}
                 </div>
-
                 <div className="card">
-                    <h2>User Role: {practitioner?.resourceType || "Unknown"}</h2>
+                    <span className="item-label">User Role</span>
                     {practitioner ? (
-                        <div>
-                            <p><strong>Name:</strong> {practitioner.name?.[0]?.text || `${practitioner.name?.[0]?.given?.join(" ")} ${practitioner.name?.[0]?.family}`}</p>
-                            <p><strong>ID:</strong> {practitioner.id}</p>
-                        </div>
-                    ) : (
-                        <p>Role information not available.</p>
-                    )}
+                        <p><strong>{practitioner.name?.[0]?.text}</strong> ({practitioner.resourceType})</p>
+                    ) : <p>Unknown User</p>}
                 </div>
-            </div>
+            </section>
 
+            {/* Diagnostic Session Header */}
             {selectedRecord ? (
                 <div className="record-details">
-                    <h3>診斷紀錄 (ID: {selectedRecord.request_id}) - {new Date(selectedRecord.created_at).toLocaleString()}</h3>
-                    <p className="lateral-badge">眼睛部位: <strong>{selectedRecord.eye_lateral}</strong></p>
+                    <div>
+                        <h3>檢測會話 ID: {selectedRecord.request_id}</h3>
+                        <p style={{ fontSize: '0.85rem', color: '#666' }}>建立時間: {new Date(selectedRecord.created_at).toLocaleString()}</p>
+                    </div>
+                    <span className="lateral-badge">{selectedRecord.eye_lateral === 'Left' ? '左眼 L' : '右眼 R'}</span>
                 </div>
             ) : (
-                <div className="record-details">
-                    <p>尚未選擇任何診斷紀錄。</p>
+                <div className="record-details" style={{ background: '#fff3e0', borderLeft: '5px solid #ff9800' }}>
+                    <p>尚未選擇或建立任何診察紀錄。請點擊「新診察」或「歷史紀錄」。</p>
                 </div>
             )}
 
-            <div className="analysis-row">
-                {/* OCT Column */}
-                <div className="analysis-column">
-                    <div className="card">
-                        <h2>OCT AI Inference</h2>
-                        {isPractitioner && selectedRecord && (
-                            <div className="upload-box">
-                                <input type="file" onChange={(e) => handleFileChange(e, 'OCT')} />
-                                <button onClick={() => handleUpload('OCT')} className="primary-btn">Upload & Predict OCT</button>
-                                {octStatus && <p className="status-text">{octStatus}</p>}
-                            </div>
-                        )}
-
-                        {octData ? (
-                            <div className="result-box">
-                                <p><strong>OCT Outcome:</strong></p>
-                                <div className="image-container">
-                                    <img src={octData.image_url} alt="OCT Analysis" className="analyzed-image" />
-                                </div>
-                                {octData.result ? (
-                                    <div style={{ marginTop: '20px', background: 'white', padding: '24px', borderRadius: '12px', border: '1px solid #eef2f6', textAlign: 'left', boxShadow: '0 4px 12px rgba(0,0,0,0.05)' }}>
-                                        {octData.result.analysis ? (
-                                            <>
-                                                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginBottom: '16px' }}>
-                                                    {octData.result.analysis.high_risk?.map((risk, i) => (
-                                                        <span key={i} style={{ padding: '4px 12px', borderRadius: '20px', fontSize: '0.8rem', fontWeight: '700', background: '#fff5f5', color: '#e53e3e', border: '1px solid #feb2b2' }}>
-                                                            ⚠️ {risk.name} ({(risk.prob * 100).toFixed(1)}%)
-                                                        </span>
-                                                    ))}
-                                                    {octData.result.analysis.low_risk?.map((risk, i) => (
-                                                        <span key={i} style={{ padding: '4px 12px', borderRadius: '20px', fontSize: '0.8rem', fontWeight: '700', background: '#f0fff4', color: '#38a169', border: '1px solid #9ae6b4' }}>
-                                                            ✅ {risk.name}
-                                                        </span>
-                                                    ))}
-                                                </div>
-                                                <div style={{ fontSize: '1.1rem', lineHeight: '1.6', background: '#f8fbff', color: '#2c3e50', padding: '15px', borderRadius: '8px', borderLeft: '5px solid #48c774', marginBottom: '20px', whiteSpace: 'pre-line' }}>
-                                                    {octData.result.analysis.diagnosis_text}
-                                                </div>
-                                                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '15px', marginTop: '15px' }}>
-                                                    {octData.result.images?.cam_url && (
-                                                        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-                                                            <img src={octData.result.images.cam_url} alt="CAM" style={{ width: '100%', borderRadius: '8px', boxShadow: '0 2px 8px rgba(0,0,0,0.1)' }} />
-                                                            <span style={{ fontSize: '0.8rem', fontWeight: '700', color: '#64748b', marginTop: '8px' }}>Heatmap (CAM)</span>
-                                                        </div>
-                                                    )}
-                                                    {octData.result.images?.yolo_url && (
-                                                        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-                                                            <img src={octData.result.images.yolo_url} alt="YOLO" style={{ width: '100%', borderRadius: '8px', boxShadow: '0 2px 8px rgba(0,0,0,0.1)' }} />
-                                                            <span style={{ fontSize: '0.8rem', fontWeight: '700', color: '#64748b', marginTop: '8px' }}>Detection (YOLO)</span>
-                                                        </div>
-                                                    )}
-                                                </div>
-                                            </>
-                                        ) : (
-                                            <pre className="result-pre">
-                                                {JSON.stringify(octData.result, null, 2)}
-                                            </pre>
-                                        )}
-                                    </div>
-                                ) : (
-                                    <p className="analyzing-text">分析中...</p>
-                                )}
-                            </div>
-                        ) : (
-                            !isPractitioner && <p className="analyzing-text">分析中...</p>
-                        )}
-                        {isPractitioner && !octData && (
-                            <p className="placeholder-text">Upload an OCT image to see result.</p>
-                        )}
+            {/* Tabs & Diagnostic Tool - Visible when record is selected */}
+            {selectedRecord && (
+                <>
+                    <div className="tabs-container">
+                        <button className={`tab-btn ${activeTab === 'CFP' ? 'active' : ''}`} onClick={() => setActiveTab('CFP')}>CFP (彩色眼底圖)</button>
+                        <button className={`tab-btn ${activeTab === 'OCT' ? 'active' : ''}`} disabled style={{ opacity: 0.5 }}>OCT (斷層掃描 - 暫不開放)</button>
                     </div>
-                </div>
 
-                {/* CFP Column */}
-                <div className="analysis-column">
-                    <div className="card">
-                        <h2>CFP AI Inference</h2>
-                        {isPractitioner && selectedRecord && (
-                            <div className="upload-box">
-                                <input type="file" onChange={(e) => handleFileChange(e, 'CFP')} />
-                                <button onClick={() => handleUpload('CFP')} className="primary-btn">Upload & Predict CFP</button>
-                                {cfpStatus && <p className="status-text">{cfpStatus}</p>}
+                    <div className="diagnostic-container">
+                        {/* Left Column: Image Viewer */}
+                        <div className="card image-viewer-card">
+                            <span className="item-label">Diagnostic Image Viewer</span>
+
+                            <div style={{ display: 'flex', gap: '10px', marginBottom: '10px' }}>
+                                <button className="primary-btn" style={{ flex: 1, background: !sideBySide ? '#3498db' : '#95a5a6' }} onClick={() => setSideBySide(false)}>Overlay 模式</button>
+                                <button className="primary-btn" style={{ flex: 1, background: sideBySide ? '#3498db' : '#95a5a6' }} onClick={() => setSideBySide(true)}>Side-By-Side 模式</button>
                             </div>
-                        )}
 
-                        {cfpData ? (
-                            <div className="result-box">
-                                <p><strong>CFP Outcome:</strong></p>
-                                <div className="image-container">
-                                    <img src={cfpData.image_url} alt="CFP Analysis" className="analyzed-image" />
+                            {!sideBySide ? (
+                                <div className="main-image-wrapper">
+                                    {cfpData ? (
+                                        <>
+                                            <img src={cfpData.image_url} alt="Original" className="base-image" />
+                                            {showCam && result?.images?.cam_url && (
+                                                <img src={result.images.cam_url} alt="CAM" className="overlay-image" style={{ opacity: camOpacity }} />
+                                            )}
+                                            {showYolo && result?.images?.yolo_url && (
+                                                <img src={result.images.yolo_url} alt="YOLO" className="overlay-image" style={{ opacity: yoloOpacity }} />
+                                            )}
+                                        </>
+                                    ) : (
+                                        <div style={{ color: '#ccc', textAlign: 'center', paddingTop: '40%' }}>尚未上傳影像</div>
+                                    )}
                                 </div>
-                                {cfpData.result ? (
-                                    <div style={{ marginTop: '20px', background: 'white', padding: '24px', borderRadius: '12px', border: '1px solid #eef2f6', textAlign: 'left', boxShadow: '0 4px 12px rgba(0,0,0,0.05)' }}>
-                                        {cfpData.result.analysis ? (
-                                            <>
-                                                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginBottom: '16px' }}>
-                                                    {cfpData.result.analysis.high_risk?.map((risk, i) => (
-                                                        <span key={i} style={{ padding: '4px 12px', borderRadius: '20px', fontSize: '0.8rem', fontWeight: '700', background: '#fff5f5', color: '#e53e3e', border: '1px solid #feb2b2' }}>
-                                                            ⚠️ {risk.name} ({(risk.prob * 100).toFixed(1)}%)
-                                                        </span>
-                                                    ))}
-                                                    {cfpData.result.analysis.low_risk?.map((risk, i) => (
-                                                        <span key={i} style={{ padding: '4px 12px', borderRadius: '20px', fontSize: '0.8rem', fontWeight: '700', background: '#f0fff4', color: '#38a169', border: '1px solid #9ae6b4' }}>
-                                                            ✅ {risk.name}
-                                                        </span>
-                                                    ))}
-                                                </div>
-                                                <div style={{ fontSize: '1.1rem', lineHeight: '1.6', background: '#f8fbff', color: '#2c3e50', padding: '15px', borderRadius: '8px', borderLeft: '5px solid #48c774', marginBottom: '20px', whiteSpace: 'pre-line' }}>
-                                                    {cfpData.result.analysis.diagnosis_text}
-                                                </div>
-                                                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '15px', marginTop: '15px' }}>
-                                                    {cfpData.result.images?.cam_url && (
-                                                        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-                                                            <img src={cfpData.result.images.cam_url} alt="CAM" style={{ width: '100%', borderRadius: '8px', boxShadow: '0 2px 8px rgba(0,0,0,0.1)' }} />
-                                                            <span style={{ fontSize: '0.8rem', fontWeight: '700', color: '#64748b', marginTop: '8px' }}>Heatmap (CAM)</span>
-                                                        </div>
-                                                    )}
-                                                    {cfpData.result.images?.yolo_url && (
-                                                        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-                                                            <img src={cfpData.result.images.yolo_url} alt="YOLO" style={{ width: '100%', borderRadius: '8px', boxShadow: '0 2px 8px rgba(0,0,0,0.1)' }} />
-                                                            <span style={{ fontSize: '0.8rem', fontWeight: '700', color: '#64748b', marginTop: '8px' }}>Detection (YOLO)</span>
-                                                        </div>
-                                                    )}
-                                                </div>
-                                            </>
-                                        ) : (
-                                            <pre className="result-pre">
-                                                {JSON.stringify(cfpData.result, null, 2)}
-                                            </pre>
-                                        )}
+                            ) : (
+                                <div style={{ display: 'flex', gap: '5px' }}>
+                                    <div className="main-image-wrapper" style={{ flex: 1 }}>
+                                        {cfpData && <img src={cfpData.image_url} alt="Original" className="base-image" />}
                                     </div>
-                                ) : (
-                                    <p className="analyzing-text">分析中...</p>
-                                )}
-                            </div>
-                        ) : (
-                            !isPractitioner && <p className="analyzing-text">分析中...</p>
-                        )}
-                        {isPractitioner && !cfpData && (
-                            <p className="placeholder-text">Upload a CFP image to see result.</p>
-                        )}
-                    </div>
-                </div>
-            </div>
+                                    <div className="main-image-wrapper" style={{ flex: 1 }}>
+                                        {result?.images?.cam_url && <img src={result.images.cam_url} alt="Heatmap" className="base-image" />}
+                                    </div>
+                                </div>
+                            )}
 
-            {/* History Modal */}
+                            <div className="viewer-controls">
+                                <div className="control-group">
+                                    <span className="control-label">Grad-CAM (熱圖)</span>
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flex: 1 }}>
+                                        <label className="toggle-switch">
+                                            <input type="checkbox" checked={showCam} onChange={(e) => setShowCam(e.target.checked)} />
+                                            <span className="slider"></span>
+                                        </label>
+                                        <input type="range" min="0" max="1" step="0.1" value={camOpacity} onChange={(e) => setCamOpacity(parseFloat(e.target.value))} />
+                                    </div>
+                                </div>
+                                <div className="control-group">
+                                    <span className="control-label">YOLO (病灶)</span>
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flex: 1 }}>
+                                        <label className="toggle-switch">
+                                            <input type="checkbox" checked={showYolo} onChange={(e) => setShowYolo(e.target.checked)} />
+                                            <span className="slider"></span>
+                                        </label>
+                                        <input type="range" min="0" max="1" step="0.1" value={yoloOpacity} onChange={(e) => setYoloOpacity(parseFloat(e.target.value))} />
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* UPLOAD BUTTON - ALWAYS ACCESSIBLE IF NO IMAGE */}
+                            {isPractitioner && (
+                                <div className="upload-box">
+                                    <span className="item-label">影像上傳與 AI 預測</span>
+                                    <input type="file" onChange={(e) => handleFileChange(e, 'CFP')} />
+                                    <button onClick={() => handleUpload('CFP')} className="primary-btn" style={{ background: '#27ae60' }}>上傳並進行 AI 診斷</button>
+                                    {cfpStatus && <p className="status-text">{cfpStatus}</p>}
+                                </div>
+                            )}
+                        </div>
+
+                        {/* Middle Column: Clinical Summary */}
+                        <div className="card clinical-card">
+                            <span className="item-label">Clinical Inference Result</span>
+
+                            <div className="clinical-item">
+                                <span className="item-label">Primary Disease 診察疾病</span>
+                                <div className="item-value">{analysis?.high_risk?.[0]?.name || "None Detected"}</div>
+                            </div>
+
+                            <div className="clinical-item">
+                                <span className="item-label">Risk Level 風險等級</span>
+                                <div className={`risk-level ${analysis?.high_risk?.length > 0 ? 'high' : 'low'}`}>
+                                    {analysis?.high_risk?.length > 0 ? 'High' : 'Low'}
+                                </div>
+                            </div>
+
+                            <div className="clinical-item">
+                                <span className="item-label">Confidence 信心度</span>
+                                <div className="item-value">
+                                    {analysis?.high_risk?.[0]?.prob ? `(${(analysis.high_risk[0].prob * 100).toFixed(1)}%)` : 'N/A'}
+                                </div>
+                            </div>
+
+                            <div className="clinical-item">
+                                <span className="item-label">IMDRF Status</span>
+                                <div className={`status-badge ${analysis ? 'normal' : 'not-analyzable'}`}>
+                                    {analysis ? 'Normal' : 'Pending AI'}
+                                </div>
+                            </div>
+
+                            {(analysis?.high_risk?.[0]?.prob < 0.7) && analysis && (
+                                <div className="system-alert">
+                                    🛡️ <strong>系統提示：</strong> 此結果信心度較低，建議醫生進行人工複查 (Human-in-the-loop)。
+                                </div>
+                            )}
+
+                            <div className="diagnosis-text" style={{ padding: '0', background: 'none', border: 'none' }}>
+                                <span className="item-label">Diagnosis AI 診斷建議</span>
+                                <p style={{ fontSize: '0.95rem', lineHeight: '1.5', marginTop: '5px' }}>
+                                    {analysis?.diagnosis_text || "等待分析完成..."}
+                                </p>
+                            </div>
+                        </div>
+
+                        {/* Right Column: LLM Placeholder */}
+                        <div className="card explanation-card">
+                            <span className="item-label">LLM Medical Explanation</span>
+                            <div className="placeholder-text">
+                                <p>LLM 解釋生成中...</p>
+                                <p style={{ fontSize: '0.8rem', marginTop: '10px' }}>(此區域暫時保留給未來的大型語言模型分析)</p>
+                            </div>
+                        </div>
+                    </div>
+                </>
+            )}
+
             {showHistoryModal && (
                 <div className="modal-overlay">
                     <div className="modal-content">
                         <h2>診斷歷史紀錄</h2>
                         <div className="history-list">
                             {history.length > 0 ? history.map(req => (
-                                <div key={req.request_id} className="history-item" onClick={() => {
+                                <div key={req.request_id} className="history-item" style={{ padding: '15px', borderBottom: '1px solid #eee', cursor: 'pointer' }} onClick={() => {
                                     setSelectedRecord(req);
                                     setShowHistoryModal(false);
                                 }}>
-                                    <p><strong>ID:</strong> {req.request_id} <span className="lateral-small-badge">{req.eye_lateral}</span></p>
+                                    <p><strong>會話 ID:</strong> {req.request_id} <span className="lateral-small-badge" style={{ background: '#eee', padding: '2px 6px', borderRadius: '4px', marginLeft: '10px' }}>{req.eye_lateral}</span></p>
                                     <p><strong>日期:</strong> {new Date(req.created_at).toLocaleString()}</p>
-                                    <p><strong>影像數量:</strong> {req.images.length}</p>
+                                    <p><strong>影像個數:</strong> {req.images.length}</p>
                                 </div>
-                            )) : (
-                                <p>無歷史紀錄</p>
-                            )}
+                            )) : <p>無歷史紀錄</p>}
                         </div>
-                        <button className="close-btn" onClick={() => setShowHistoryModal(false)}>關閉</button>
+                        <button className="primary-btn" style={{ width: '100%', marginTop: '20px' }} onClick={() => setShowHistoryModal(false)}>關閉視窗</button>
                     </div>
                 </div>
             )}
-
         </div>
     );
 }
-
-
-
 
 export default App;
