@@ -8,7 +8,7 @@ __pycache__
 *.pyo
 *.pyd
 .db
-.env
+# .env (Removed from ignore to ensure config is packaged)
 uploads/*
 session_data/*
 backend/__pycache__

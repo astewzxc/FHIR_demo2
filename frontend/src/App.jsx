@@ -95,6 +95,7 @@ function App() {
 
         const formData = new FormData();
         formData.append("file", selectedFile);
+        formData.append("modality", type); // Add modality (OCT or CFP)
 
         try {
             setStatus("Uploading...");
@@ -123,10 +124,11 @@ function App() {
                     fetchLatestRecord(patient.id); // Refresh to show results
                 } else {
                     const err = await predictResponse.json();
-                    setStatus("AI Inference failed: " + (err.detail || "Unknown error"));
+                    setStatus("AI Inference failed: " + (err.detail || err.error || "Unknown error"));
                 }
             } else {
-                setStatus("Upload failed.");
+                const err = await response.json();
+                setStatus("Upload failed: " + (err.detail || err.error || "Unknown error"));
             }
         } catch (error) {
             console.error(`Error during ${type} upload/predict:`, error);

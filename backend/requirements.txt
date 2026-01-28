@@ -6,3 +6,5 @@ pymysql
 python-dotenv
 requests
 cryptography
+google-cloud-storage
+google-auth
