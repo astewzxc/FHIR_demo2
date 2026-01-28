@@ -22,8 +22,23 @@ app = Flask(__name__, static_folder="../frontend/dist", static_url_path="/")
 app.config['UPLOAD_FOLDER'] = os.path.join(os.getcwd(), 'uploads')
 os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
 
-load_dotenv()
-MYSQL_URI = os.getenv("MYSQL_URI")
+# load_dotenv()
+
+# Cloud SQL / Database Configuration
+INSTANCE_CONNECTION_NAME = os.getenv("INSTANCE_CONNECTION_NAME")
+DB_USER = os.getenv("DB_USER")
+DB_PASS = os.getenv("DB_PASS")
+DB_NAME = os.getenv("DB_NAME")
+
+if INSTANCE_CONNECTION_NAME:
+    # Cloud Run to Cloud SQL (Unix Socket)
+    MYSQL_URI = f"mysql+pymysql://{DB_USER}:{DB_PASS}@/{DB_NAME}?unix_socket=/cloudsql/{INSTANCE_CONNECTION_NAME}"
+# else:
+#     # Local or fallback TCP
+#     MYSQL_URI = os.getenv("MYSQL_URI")
+
+if not MYSQL_URI:
+    logging.error("No database connection string (MYSQL_URI or Cloud SQL variables) provided!")
 
 from data_model import db, InferenceRequest, Image, InferenceResult, ModalityEnum, InferStatusEnum, LateralEnum
 
