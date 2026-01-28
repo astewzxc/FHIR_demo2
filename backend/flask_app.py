@@ -43,7 +43,7 @@ with app.app_context():
 
 FlaskBeaker.setup_app(app)
 
-AI_SERVICE_URL = "http://127.0.0.1:8001/infer"
+AI_SERVICE_URL = os.getenv("AI_SERVICE_URL", "http://127.0.0.1:8001/infer")
 
 @app.route("/")
 @app.route("/index.html")
