@@ -201,37 +201,42 @@ function App() {
                 <div className="header-buttons">
                     <button onClick={fetchHistory} className="history-btn">歷史紀錄</button>
                     {isPractitioner && (
-                        <div className="new-record-box" style={{ marginLeft: '15px' }}>
+                        <div className="diagnosis-action-group">
+                            <button onClick={handleCreateRecord} className="new-record-btn">新增診療</button>
                             <select
                                 value={selectedLateral}
                                 onChange={(e) => setSelectedLateral(e.target.value)}
-                                className="lateral-select"
+                                className="lateral-select-compact"
                             >
                                 <option value="Left">左眼 (Left)</option>
                                 <option value="Right">右眼 (Right)</option>
                             </select>
-                            <button onClick={handleCreateRecord} className="new-record-btn">新增診療</button>
                         </div>
                     )}
                 </div>
             </header>
 
             <section className="info-section">
+                <div className="card role-card">
+                    <span className="item-label">User Role</span>
+                    {practitioner ? (
+                        <div className="role-container">
+                            <span className="user-name">{practitioner.name?.[0]?.text}</span>
+                            <span className={`role-badge ${practitioner.resourceType.toLowerCase()}`}>
+                                {practitioner.resourceType === 'Practitioner' ? 'Medical Practitioner' : practitioner.resourceType}
+                            </span>
+                        </div>
+                    ) : <p>Unknown User</p>}
+                </div>
                 <div className="card">
                     <span className="item-label">Patient Info</span>
                     {patient ? (
                         <div style={{ display: 'flex', gap: '30px' }}>
-                            <p><strong>Name:</strong> {patient.name?.[0]?.text}</p>
+                            <p><strong>Name:</strong> {patient.name?.[0]?.text || `${patient.name?.[0]?.given?.join(" ")} ${patient.name?.[0]?.family}`}</p>
                             <p><strong>ID:</strong> {patient.id}</p>
                             <p><strong>Gender:</strong> {patient.gender}</p>
                         </div>
                     ) : <p>Loading Patient Data...</p>}
-                </div>
-                <div className="card">
-                    <span className="item-label">User Role</span>
-                    {practitioner ? (
-                        <p><strong>{practitioner.name?.[0]?.text}</strong> ({practitioner.resourceType})</p>
-                    ) : <p>Unknown User</p>}
                 </div>
             </section>
 
@@ -361,15 +366,15 @@ function App() {
 
                             <div className="clinical-item">
                                 <span className="item-label">Primary Disease 診察疾病</span>
-                                <div className="item-value" style={{ color: topHighRisk ? '#e67e22' : '#27ae60' }}>
-                                    {primaryResult?.name || "無顯著病徵"}
+                                <div className="item-value" style={{ color: topHighRisk ? '#e67e22' : (topLowRisk ? '#27ae60' : (analysis ? '#2c3e50' : '#7f8c8d')) }}>
+                                    {analysis ? (primaryResult?.name || "無顯著病徵") : "N/A"}
                                 </div>
                             </div>
 
                             <div className="clinical-item">
                                 <span className="item-label">Risk Level 風險等級</span>
-                                <div className={`risk-level ${topHighRisk ? 'high' : 'low'}`}>
-                                    {topHighRisk ? 'High' : (topLowRisk ? 'Low' : 'Normal')}
+                                <div className={`risk-level ${topHighRisk ? 'high' : (topLowRisk ? 'low' : (analysis ? 'normal' : 'na'))}`}>
+                                    {analysis ? (topHighRisk ? 'High' : (topLowRisk ? 'Low' : 'Normal')) : 'N/A'}
                                 </div>
                             </div>
 
@@ -416,16 +421,22 @@ function App() {
                                 </p>
                             </div>
 
-                            <div className="thumbnail-row">
-                                <div className="thumbnail-item">
-                                    <span className="item-label">Heatmap</span>
-                                    {result?.images?.cam_url ? <img src={result.images.cam_url} alt="Heatmap" /> : <div style={{ background: '#eee', height: '60px', borderRadius: '4px' }}></div>}
+                            {(result?.images?.cam_url || result?.images?.yolo_url) && (
+                                <div className="thumbnail-row">
+                                    {result?.images?.cam_url && (
+                                        <div className="thumbnail-item">
+                                            <span className="item-label">Heatmap</span>
+                                            <img src={result.images.cam_url} alt="Heatmap" />
+                                        </div>
+                                    )}
+                                    {result?.images?.yolo_url && (
+                                        <div className="thumbnail-item">
+                                            <span className="item-label">ROI Summary</span>
+                                            <img src={result.images.yolo_url} alt="ROI" />
+                                        </div>
+                                    )}
                                 </div>
-                                <div className="thumbnail-item">
-                                    <span className="item-label">ROI Summary</span>
-                                    {result?.images?.yolo_url ? <img src={result.images.yolo_url} alt="ROI" /> : <div style={{ background: '#eee', height: '60px', borderRadius: '4px' }}></div>}
-                                </div>
-                            </div>
+                            )}
                         </div>
 
                         {/* 3. 右欄：LLM 說明 (Right: LLM) */}
@@ -438,6 +449,13 @@ function App() {
                         </div>
                     </div>
                 </>
+            )}
+
+            {!selectedRecord && (
+                <div className="card" style={{ textAlign: 'center', padding: '100px', color: '#95a5a6' }}>
+                    <h2 style={{ fontSize: '2rem', marginBottom: '10px' }}>無診斷紀錄</h2>
+                    {isPractitioner && <p>請點擊右上方「新增診療」</p>}
+                </div>
             )}
 
             {/* History Modal */}
