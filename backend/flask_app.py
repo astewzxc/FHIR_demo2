@@ -310,7 +310,9 @@ def upload_file():
     if not GCS_BUCKET_NAME:
         return jsonify({'error': 'GCS_BUCKET_NAME is not configured'}), 500
 
-    filename = f"{datetime.datetime.now().strftime('%Y%m%d%H%M%S')}_{file.filename}"
+    # Use Taipei time for filename
+    taipei_now = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=8)))
+    filename = f"{taipei_now.strftime('%Y%m%d%H%M%S')}_{file.filename}"
     blob_name = f"Input_Images/{modality}/{filename}"
     
     bucket = storage_client.bucket(GCS_BUCKET_NAME)

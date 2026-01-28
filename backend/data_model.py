@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 import enum
 
 from flask_sqlalchemy import SQLAlchemy
@@ -11,6 +11,10 @@ from sqlalchemy.orm import relationship
 from flask_sqlalchemy import SQLAlchemy
 
 db = SQLAlchemy()
+
+def get_taipei_time():
+    """Returns current time in Asia/Taipei (UTC+8)."""
+    return datetime.now(timezone(timedelta(hours=8)))
 
 
 # ---------- ENUMs ----------
@@ -43,7 +47,7 @@ class InferenceRequest(db.Model):
         default=LateralEnum.Left,
     )
 
-    created_at = db.Column(DateTime, nullable=False, default=datetime.utcnow)
+    created_at = db.Column(DateTime, nullable=False, default=get_taipei_time)
 
     # relationships
     images = relationship(
@@ -78,7 +82,7 @@ class Image(db.Model):
 
     image_path = db.Column(String(500), nullable=False)
 
-    created_at = db.Column(DateTime, nullable=False, default=datetime.utcnow)
+    created_at = db.Column(DateTime, nullable=False, default=get_taipei_time)
 
     # relationships
     request = relationship("InferenceRequest", back_populates="images")
@@ -119,7 +123,7 @@ class InferenceResult(db.Model):
 
     result_json = db.Column(MySQLJSON, nullable=True)
 
-    created_at = db.Column(DateTime, nullable=False, default=datetime.utcnow)
+    created_at = db.Column(DateTime, nullable=False, default=get_taipei_time)
 
     # relationships
     image = relationship("Image", back_populates="inference_result")
