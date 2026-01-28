@@ -60,6 +60,16 @@ GCS_BUCKET_NAME = os.getenv("GCS_BUCKET_NAME", "cji10212fhir")
 # Initialize client once at the top level
 storage_client = storage.Client()
 
+def format_gcs_to_http(data):
+    """Recursively converts any gs:// URI to a browser-accessible https:// URL."""
+    if isinstance(data, dict):
+        return {k: format_gcs_to_http(v) for k, v in data.items()}
+    elif isinstance(data, list):
+        return [format_gcs_to_http(i) for i in data]
+    elif isinstance(data, str) and data.startswith("gs://"):
+        return data.replace("gs://", "https://storage.cloud.google.com/")
+    return data
+
 def get_service_account_email():
     """Attempts to get the service account email using various robust methods."""
     # 1. Manual override (Best for local debugging)
@@ -388,11 +398,14 @@ def predict():
         response = requests.post(
             f"{AI_SERVICE_URL}{service_path}",
             json=external_payload,
-            timeout=60
+            timeout=180
         )
         
         if response.status_code == 200:
             result = response.json()
+            # Convert gs:// to https:// for frontend display
+            result = format_gcs_to_http(result)
+            
             result_record.status = InferStatusEnum.success
             # Store the shared analysis object or whole JSON
             result_record.result_json = result

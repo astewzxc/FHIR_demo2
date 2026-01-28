@@ -266,7 +266,11 @@ function App() {
                             <div className="main-image-wrapper">
                                 {cfpData ? (
                                     <>
-                                        <img src={cfpData?.image_url} alt="Base" className="base-image" />
+                                        <img
+                                            src={result?.images?.original || cfpData?.image_url}
+                                            alt="Base"
+                                            className="base-image"
+                                        />
                                         {!sideBySide && showCam && result?.images?.cam_url && (
                                             <img src={result.images.cam_url} alt="Heatmap" className="overlay-image" style={{ opacity: camOpacity }} />
                                         )}
