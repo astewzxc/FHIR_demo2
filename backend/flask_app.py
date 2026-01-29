@@ -307,11 +307,19 @@ def get_disease_info():
         "DR": "DR",
         "AMD": "AMD",
         "Glaucoma": "Glaucoma",
-        "Normal": "無顯著病徵",
-        "無顯著病徵": "無顯著病徵"
+        "Normal": "無病狀",
+        "無顯著病徵": "無病狀"
     }
     
     lookup_name = name_map.get(disease_name, disease_name)
+
+    # Special handling for "Normal / No Symptoms" case
+    if lookup_name in ["無病狀", "Normal", "無顯著病徵"]:
+        return jsonify({
+            "name": "無病狀",
+            "description": "目前視網膜影像並未發現明顯的病理徵兆。請保持良好的生活習慣，並定期進行眼科檢查。",
+            "symptoms": ["視力正常", "視野清晰", "無異常閃光或黑點"]
+        })
     
     # Precise or ILIKE match
     disease = EyeDisease.query.filter(

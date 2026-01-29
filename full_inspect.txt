@@ -1,0 +1,25 @@
+--- RAW DB INSPECTION ---
+Total rows: 4
+('AMD', '老年性黃斑部病變', 'Age-related Macular Degeneration', '老年性黃斑部病變 (Age-related Macular Degeneration) 是黃斑部細胞受損導致的視力退化。黃斑部負責視野中心的精密視力。')
+('DR', '糖尿病視網膜病變', 'Diabetic Retinopathy', '糖尿病視網膜病變 (Diabetic Retinopathy) 是由於糖尿病長期血糖控制不佳，導致視網膜微血管損傷。這是成年人失明的主要原因之一。')
+('Glaucoma', '青光眼', 'Glaucoma', '青光眼 (Glaucoma) 通常是由於眼壓過高導致視神經受損。若不治療，會導致視野縮小最終失明，被稱為「視力的小偷」。')
+('Normal', '無病狀', 'Normal Retina', '您的視網膜影像中未發現顯著的異常病徵。這是一個正面的結果，代表目前您的視網膜狀況良好。')
+
+--- SYMPTOMS INSPECTION ---
+Total symptoms: 16
+(1, 'DR', '視力模糊')
+(2, 'DR', '視野出現黑點 (飛蚊症)')
+(3, 'DR', '視野中心暗影')
+(4, 'DR', '辨色力下降')
+(5, 'AMD', '視物變形 (直線看成曲線)')
+(6, 'AMD', '視野中心模糊或有黑影')
+(7, 'AMD', '對比敏感度下降')
+(8, 'AMD', '閱讀需要更強的光線')
+(9, 'Glaucoma', '視野周邊逐漸縮小 (管狀視野)')
+(10, 'Glaucoma', '夜晚看燈光有彩虹圈')
+(11, 'Glaucoma', '眼球脹痛')
+(12, 'Glaucoma', '伴隨頭痛、嘔吐 (急性期)')
+(13, 'Normal', '視力正常')
+(14, 'Normal', '視野清晰')
+(15, 'Normal', '無異常閃光或黑點')
+(16, 'Normal', '辨色力正常')

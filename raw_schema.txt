@@ -1,9 +1,0 @@
-Table: eye_diseases
- - disease_id (bigint unsigned)
- - name (varchar(100))
- - description (text)
-
-Table: disease_symptoms
- - id (bigint unsigned)
- - disease_id (bigint unsigned)
- - symptom_text (text)

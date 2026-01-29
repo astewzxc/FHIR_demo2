@@ -82,7 +82,7 @@ function App() {
 
             if (analysis) {
                 const primaryResult = analysis.high_risk?.[0] || analysis.low_risk?.[0];
-                const diseaseName = primaryResult?.name || "無顯著病徵";
+                const diseaseName = primaryResult?.name || "無病狀";
                 fetchDiseaseInfo(diseaseName);
             } else {
                 // Analysis not yet available (processing)
