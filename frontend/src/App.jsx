@@ -18,6 +18,8 @@ function App() {
     // UI States
     const [activeTab, setActiveTab] = useState('CFP');
     const [showDebugJSON, setShowDebugJSON] = useState(false);
+    const [diseaseInfo, setDiseaseInfo] = useState(null);
+    const [diseaseError, setDiseaseError] = useState(null);
 
     // Viewer Overlay States
     const [showCam, setShowCam] = useState(true);
@@ -38,6 +40,11 @@ function App() {
             if (response.ok) {
                 const data = await response.json();
                 setSelectedRecord(data);
+
+                // Fetch disease info based on result
+                // REMOVED: const cfpData = data?.images?.find(img => img.modality === 'CFP');
+                // REMOVED: const primaryResult = cfpData?.result?.analysis?.high_risk?.[0] || cfpData?.result?.analysis?.low_risk?.[0];
+                // REMOVED: fetchDiseaseInfo(primaryResult?.name);
             } else {
                 setSelectedRecord(null);
             }
@@ -45,6 +52,48 @@ function App() {
             console.error("Error fetching latest record:", err);
         }
     };
+
+    const fetchDiseaseInfo = async (diseaseName) => {
+        if (!diseaseName) return;
+        setDiseaseError(null);
+        try {
+            const url = `/api/disease-info?name=${encodeURIComponent(diseaseName)}`;
+            console.log("Fetching disease info from:", url);
+            const response = await fetch(url);
+            if (response.ok) {
+                const data = await response.json();
+                console.log("Disease info received:", data);
+                setDiseaseInfo(data);
+            } else {
+                const errData = await response.json().catch(() => ({}));
+                setDiseaseError(errData.message || `API Error: ${response.status}`);
+            }
+        } catch (err) {
+            console.error("Error fetching disease info:", err);
+            setDiseaseError("Network or Server error");
+        }
+    };
+
+    // Automatically fetch disease info when selectedRecord changes
+    useEffect(() => {
+        if (selectedRecord) {
+            const cfpData = selectedRecord?.images?.find(img => img.modality === 'CFP');
+            const analysis = cfpData?.result?.analysis;
+
+            if (analysis) {
+                const primaryResult = analysis.high_risk?.[0] || analysis.low_risk?.[0];
+                const diseaseName = primaryResult?.name || "無顯著病徵";
+                fetchDiseaseInfo(diseaseName);
+            } else {
+                // Analysis not yet available (processing)
+                setDiseaseInfo(null);
+                setDiseaseError(null);
+            }
+        } else {
+            setDiseaseInfo(null);
+            setDiseaseError(null);
+        }
+    }, [selectedRecord]);
 
     const fetchHistory = async () => {
         if (!patient?.id) return;
@@ -439,13 +488,44 @@ function App() {
                             )}
                         </div>
 
-                        {/* 3. 右欄：LLM 說明 (Right: LLM) */}
+                        {/* 3. 右欄：疾病資訊與症狀 (Right: Disease Info) */}
                         <div className="card explanation-card">
-                            <span className="item-label">LLM Medical Analysis (3. 右欄)</span>
-                            <div className="placeholder-text">
-                                <p>LLM 解釋生成中...</p>
-                                <p style={{ fontSize: '0.8rem', marginTop: '10px' }}>此區域保留給未來 LLM 二次診斷說明</p>
-                            </div>
+                            <span className="item-label">疾病詳細資訊 (3. 右欄)</span>
+                            {diseaseInfo ? (
+                                <div className="disease-info-content">
+                                    <h2 className="disease-name">{diseaseInfo.name}</h2>
+                                    <div className="disease-section">
+                                        <h4>疾病說明</h4>
+                                        <p>{diseaseInfo.description || "暫無說明"}</p>
+                                    </div>
+                                    <div className="disease-section">
+                                        <h4>常見症狀</h4>
+                                        <ul className="symptom-list">
+                                            {diseaseInfo.symptoms && diseaseInfo.symptoms.length > 0 ? (
+                                                diseaseInfo.symptoms.map((s, idx) => (
+                                                    <li key={idx}>{s}</li>
+                                                ))
+                                            ) : (
+                                                <li>暫無症狀資訊</li>
+                                            )}
+                                        </ul>
+                                    </div>
+                                    <p className="ai-note">* 此資訊僅供參考，請以醫師診斷為準</p>
+                                </div>
+                            ) : diseaseError ? (
+                                <div className="placeholder-text error-text">
+                                    <p>⚠️ {diseaseError}</p>
+                                    <button onClick={() => {
+                                        const cfpData = selectedRecord?.images?.find(img => img.modality === 'CFP');
+                                        const primaryResult = cfpData?.result?.analysis?.high_risk?.[0] || cfpData?.result?.analysis?.low_risk?.[0];
+                                        fetchDiseaseInfo(primaryResult?.name);
+                                    }} className="primary-btn" style={{ marginTop: '10px', fontSize: '0.8rem' }}>重試</button>
+                                </div>
+                            ) : (
+                                <div className="placeholder-text">
+                                    <p>載入疾病資訊中...</p>
+                                </div>
+                            )}
                         </div>
                     </div>
                 </>

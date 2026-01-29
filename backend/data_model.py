@@ -131,3 +131,38 @@ class InferenceResult(db.Model):
     __table_args__ = (
         Index("idx_results_status_created", "status", "created_at"),
     )
+
+
+# ---------- D. eye_diseases ----------
+class EyeDisease(db.Model):
+    __tablename__ = "eye_diseases"
+
+    disease_id = db.Column(String(20), primary_key=True)
+    name_zh = db.Column(String(100), nullable=False)
+    name_en = db.Column(String(100), nullable=True)
+    description = db.Column(db.Text, nullable=True)
+
+    # relationships
+    symptoms = relationship(
+        "DiseaseSymptom",
+        back_populates="disease",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+
+
+# ---------- E. disease_symptoms ----------
+class DiseaseSymptom(db.Model):
+    __tablename__ = "disease_symptoms"
+
+    id = db.Column(db.Integer, primary_key=True, autoincrement=True)
+    disease_id = db.Column(
+        String(20),
+        ForeignKey("eye_diseases.disease_id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    symptom_description = db.Column(db.Text, nullable=False)
+
+    # relationships
+    disease = relationship("EyeDisease", back_populates="symptoms")

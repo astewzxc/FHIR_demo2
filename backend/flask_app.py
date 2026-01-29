@@ -41,12 +41,16 @@ DB_PASS = os.getenv("DB_PASS")
 DB_NAME = os.getenv("DB_NAME")
 GCS_BUCKET_NAME = os.getenv("GCS_BUCKET_NAME")
 
-# 預設從環境編數讀取，若有 Cloud SQL 則覆蓋
+# 預設從環境變數讀取
 MYSQL_URI = os.getenv("MYSQL_URI")
 
-if INSTANCE_CONNECTION_NAME:
-    # Cloud Run to Cloud SQL (Unix Socket)
+# 若在 Cloud Run (Linux) 且有 INSTANCE_CONNECTION_NAME，則使用 Unix Socket
+if INSTANCE_CONNECTION_NAME and os.name != 'nt':
     MYSQL_URI = f"mysql+pymysql://{DB_USER}:{DB_PASS}@/{DB_NAME}?unix_socket=/cloudsql/{INSTANCE_CONNECTION_NAME}"
+elif INSTANCE_CONNECTION_NAME and os.name == 'nt' and not MYSQL_URI:
+    # Windows 且沒有 MYSQL_URI 但有 Cloud SQL 資訊，嘗試用 TCP (需要白名單或 Proxy)
+    # 這裡通常建議本地開發直接用 MYSQL_URI 指向 localhost
+    logging.warning("Detected INSTANCE_CONNECTION_NAME on Windows but no MYSQL_URI. Cloud SQL Unix socket is not supported on Windows.")
 
 logging.info(f"Database URI set (masked): {str(MYSQL_URI).replace(DB_PASS or 'EMPTY', '********') if MYSQL_URI else 'None'}")
 
@@ -184,7 +188,7 @@ def generate_signed_url(blob_name):
         logging.error(f"FATAL: Signing failed for {blob_name}. Final error: {error_msg}")
         return f"/error-signing-image?error={requests.utils.quote(error_msg)}"
 
-from data_model import db, InferenceRequest, Image, InferenceResult, ModalityEnum, InferStatusEnum, LateralEnum
+from data_model import db, InferenceRequest, Image, InferenceResult, ModalityEnum, InferStatusEnum, LateralEnum, EyeDisease, DiseaseSymptom
 
 # MySQL Configuration
 app.config['SQLALCHEMY_DATABASE_URI'] = MYSQL_URI
@@ -289,6 +293,40 @@ def get_patient_history(patient_id):
         })
     
     return jsonify(history_data)
+
+@app.get("/api/disease-info")
+def get_disease_info():
+    disease_name = request.args.get("name")
+    
+    if not disease_name:
+        return jsonify({"message": "No disease name provided"}), 400
+        
+    # Standardize name for matching
+    # Map AI results to DB names if needed
+    name_map = {
+        "DR": "DR",
+        "AMD": "AMD",
+        "Glaucoma": "Glaucoma",
+        "Normal": "無顯著病徵",
+        "無顯著病徵": "無顯著病徵"
+    }
+    
+    lookup_name = name_map.get(disease_name, disease_name)
+    
+    # Precise or ILIKE match
+    disease = EyeDisease.query.filter(
+        (EyeDisease.disease_id.ilike(lookup_name)) | 
+        (EyeDisease.name_zh.ilike(f"%{lookup_name}%"))
+    ).first()
+    
+    if not disease:
+        return jsonify({"message": f"Disease '{disease_name}' not found in database"}), 404
+
+    return jsonify({
+        "name": disease.name_zh,
+        "description": disease.description,
+        "symptoms": [s.symptom_description for s in disease.symptoms]
+    })
 
 @app.post("/api/requests/new")
 def create_new_request():
