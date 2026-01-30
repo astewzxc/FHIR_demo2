@@ -270,7 +270,10 @@ function App() {
                     <span className="item-label">User Role</span>
                     {practitioner ? (
                         <div className="role-container">
-                            <span className="user-name">{practitioner.name?.[0]?.text}</span>
+                            <span className="user-name">
+                                {practitioner.resourceType === 'Practitioner' ? 'Dr. ' : ''}
+                                {practitioner.name?.[0]?.text || `${practitioner.name?.[0]?.given?.join(" ")} ${practitioner.name?.[0]?.family}`}
+                            </span>
                             <span className={`role-badge ${practitioner.resourceType.toLowerCase()}`}>
                                 {practitioner.resourceType === 'Practitioner' ? 'Medical Practitioner' : practitioner.resourceType}
                             </span>
@@ -281,9 +284,10 @@ function App() {
                     <span className="item-label">Patient Info</span>
                     {patient ? (
                         <div style={{ display: 'flex', gap: '30px' }}>
-                            <p><strong>Name:</strong> {patient.name?.[0]?.text || `${patient.name?.[0]?.given?.join(" ")} ${patient.name?.[0]?.family}`}</p>
                             <p><strong>ID:</strong> {patient.id}</p>
+                            <p><strong>Name:</strong> {patient.name?.[0]?.text || `${patient.name?.[0]?.given?.join(" ")} ${patient.name?.[0]?.family}`}</p>
                             <p><strong>Gender:</strong> {patient.gender}</p>
+                            <p><strong>Birth Date:</strong> {patient.birthDate}</p>
                         </div>
                     ) : <p>Loading Patient Data...</p>}
                 </div>
@@ -309,7 +313,7 @@ function App() {
                     <div className="diagnostic-container">
                         {/* 1. 左欄：影像與疊圖 (Left: Viewer) */}
                         <div className="card image-viewer-card">
-                            <span className="item-label">Diagnostic Image Viewer</span>
+                            <span className="item-label">Diagnostic Image Viewer 診斷圖像</span>
 
 
                             <div style={{ display: 'flex', gap: '10px', marginBottom: '10px' }}>
@@ -411,7 +415,7 @@ function App() {
 
                         {/* 2. 中欄：診斷結果 (Middle: Results) */}
                         <div className="card clinical-card">
-                            <span className="item-label">Diagnosis Results</span>
+                            <span className="item-label">Diagnosis Results 診斷結果</span>
 
                             <div className="clinical-item">
                                 <span className="item-label">Primary Disease 診察疾病</span>
@@ -490,7 +494,7 @@ function App() {
 
                         {/* 3. 右欄：疾病資訊與症狀 (Right: Disease Info) */}
                         <div className="card explanation-card">
-                            <span className="item-label">疾病詳細資訊</span>
+                            <span className="item-label">Disease Explanation 疾病詳細資訊</span>
                             {diseaseInfo ? (
                                 <div className="disease-info-content">
                                     <h2 className="disease-name">{diseaseInfo.name}</h2>
