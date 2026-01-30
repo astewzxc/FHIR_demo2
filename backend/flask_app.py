@@ -65,13 +65,22 @@ GCS_BUCKET_NAME = os.getenv("GCS_BUCKET_NAME", "cji10212fhir")
 storage_client = storage.Client()
 
 def format_gcs_to_http(data):
-    """Recursively converts any gs:// URI to a browser-accessible https:// URL."""
+    """Recursively converts any gs:// URI to a browser-accessible Signed URL."""
     if isinstance(data, dict):
         return {k: format_gcs_to_http(v) for k, v in data.items()}
     elif isinstance(data, list):
         return [format_gcs_to_http(i) for i in data]
     elif isinstance(data, str) and data.startswith("gs://"):
-        return data.replace("gs://", "https://storage.cloud.google.com/")
+        # Extract blob name from gs://bucket_name/blob_name
+        try:
+            path_part = data.replace("gs://", "", 1)
+            bucket_name, blob_name = path_part.split("/", 1)
+            return generate_signed_url(blob_name)
+        except Exception as e:
+            logging.error(f"format_gcs_to_http failed for {data}: {e}")
+            # Fallback to storage.googleapis.com which is the standard endpoint
+            # Even if it's 403, it won't force a Google Login redirect like cloud.google.com
+            return data.replace("gs://", "https://storage.googleapis.com/")
     return data
 
 def get_service_account_email():
@@ -186,7 +195,9 @@ def generate_signed_url(blob_name):
             error_msg = str(e)
             
         logging.error(f"FATAL: Signing failed for {blob_name}. Final error: {error_msg}")
-        return f"/error-signing-image?error={requests.utils.quote(error_msg)}"
+        # If signing fails, return the standard non-authenticated link as a fallback
+        # This is better than returning a local error path which breaks image tags
+        return f"https://storage.googleapis.com/{GCS_BUCKET_NAME}/{blob_name}"
 
 from data_model import db, InferenceRequest, Image, InferenceResult, ModalityEnum, InferStatusEnum, LateralEnum, EyeDisease, DiseaseSymptom
 
@@ -243,13 +254,13 @@ def get_latest_request(patient_id):
     sorted_images = sorted(req.images, key=lambda x: x.id, reverse=True)
     for img in sorted_images:
         res = img.inference_result
-        # Use the specific URL format requested by the user for frontend display
-        formatted_url = f"https://storage.cloud.google.com/{GCS_BUCKET_NAME}/{img.image_path}"
+        # Revert to Signed URL for frontend display to fix permission issues
+        signed_url = generate_signed_url(img.image_path)
         images_data.append({
             "id": img.id,
             "modality": img.modality.value,
             "image_path": img.image_path, # This is the blob name
-            "image_url": formatted_url, 
+            "image_url": signed_url, 
             "result": res.result_json if res else None,
             "status": res.status.value if res else None
         })
@@ -273,13 +284,13 @@ def get_patient_history(patient_id):
         sorted_images = sorted(req.images, key=lambda x: x.id, reverse=True)
         for img in sorted_images:
             res = img.inference_result
-            # Use the specific URL format requested by the user for frontend display
-            formatted_url = f"https://storage.cloud.google.com/{GCS_BUCKET_NAME}/{img.image_path}"
+            # Revert to Signed URL for frontend display to fix permission issues
+            signed_url = generate_signed_url(img.image_path)
             images_data.append({
                 "id": img.id,
                 "modality": img.modality.value,
                 "image_path": img.image_path, # This is the blob name
-                "image_url": formatted_url,
+                "image_url": signed_url,
                 "result": res.result_json if res else None,
                 "status": res.status.value if res else None
             })

@@ -325,7 +325,7 @@ function App() {
                                 {cfpData ? (
                                     <>
                                         <img
-                                            src={result?.images?.original || cfpData?.image_url}
+                                            src={cfpData?.image_url || result?.images?.original}
                                             alt="Base"
                                             className="base-image"
                                         />
