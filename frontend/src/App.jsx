@@ -122,7 +122,7 @@ function App() {
             });
             if (response.ok) {
                 const data = await response.json();
-                alert(`New diagnostic record created for ${selectedLateral} eye!`);
+                alert(`新增診斷紀錄成功！\nNew diagnostic record created!`);
                 fetchLatestRecord(patient.id);
             }
         } catch (err) {
