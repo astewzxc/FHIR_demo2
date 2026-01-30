@@ -303,13 +303,13 @@ function App() {
                 <>
                     <div className="tabs-container">
                         <button className={`tab-btn ${activeTab === 'CFP' ? 'active' : ''}`} onClick={() => setActiveTab('CFP')}>CFP (彩色眼底圖)</button>
-                        <button className={`tab-btn ${activeTab === 'OCT' ? 'active' : ''}`} disabled style={{ opacity: 0.5 }}>OCT (暫不開放)</button>
+                        {/* <button className={`tab-btn ${activeTab === 'OCT' ? 'active' : ''}`} disabled style={{ opacity: 0.5 }}>OCT (暫不開放)</button> */}
                     </div>
 
                     <div className="diagnostic-container">
                         {/* 1. 左欄：影像與疊圖 (Left: Viewer) */}
                         <div className="card image-viewer-card">
-                            <span className="item-label">Diagnostic Image Viewer (1. 左欄)</span>
+                            <span className="item-label">Diagnostic Image Viewer</span>
 
 
                             <div style={{ display: 'flex', gap: '10px', marginBottom: '10px' }}>
@@ -384,7 +384,7 @@ function App() {
                             )}
 
                             {/* Debug Info */}
-                            {result && (
+                            {/* {result && (
                                 <div style={{ marginTop: '10px', fontSize: '0.8rem' }}>
                                     <button
                                         onClick={() => setShowDebugJSON(!showDebugJSON)}
@@ -406,12 +406,12 @@ function App() {
                                         </pre>
                                     )}
                                 </div>
-                            )}
+                            )} */}
                         </div>
 
                         {/* 2. 中欄：診斷結果 (Middle: Results) */}
                         <div className="card clinical-card">
-                            <span className="item-label">Diagnosis Results (2. 中欄)</span>
+                            <span className="item-label">Diagnosis Results</span>
 
                             <div className="clinical-item">
                                 <span className="item-label">Primary Disease 診察疾病</span>
@@ -490,7 +490,7 @@ function App() {
 
                         {/* 3. 右欄：疾病資訊與症狀 (Right: Disease Info) */}
                         <div className="card explanation-card">
-                            <span className="item-label">疾病詳細資訊 (3. 右欄)</span>
+                            <span className="item-label">疾病詳細資訊</span>
                             {diseaseInfo ? (
                                 <div className="disease-info-content">
                                     <h2 className="disease-name">{diseaseInfo.name}</h2>
