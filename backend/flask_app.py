@@ -223,12 +223,15 @@ with app.app_context():
 
 FlaskBeaker.setup_app(app)
 
-# AI Service URL - ensure this is the base URL only
-AI_SERVICE_URL = os.getenv("AI_SERVICE_URL", "https://cji102-model-test-133954051088.asia-east1.run.app")
+# AI Service URLs
+CFP_SERVICE_URL = os.getenv("CFP_SERVICE_URL", "https://cji102-model-test-133954051088.asia-east1.run.app")
+OCT_SERVICE_URL = os.getenv("OCT_SERVICE_URL", "https://mirage-inference-879761276940.asia-east1.run.app")
 
-# Safety check: if the env var is still the old local one, force the new one
-if "127.0.0.1" in AI_SERVICE_URL or "localhost" in AI_SERVICE_URL:
-    AI_SERVICE_URL = "https://cji102-model-test-133954051088.asia-east1.run.app"
+# Safety check: if the env var is still the old local one, force the new ones
+if "127.0.0.1" in CFP_SERVICE_URL or "localhost" in CFP_SERVICE_URL:
+    CFP_SERVICE_URL = "https://cji102-model-test-133954051088.asia-east1.run.app"
+if "127.0.0.1" in OCT_SERVICE_URL or "localhost" in OCT_SERVICE_URL:
+    OCT_SERVICE_URL = "https://mirage-inference-879761276940.asia-east1.run.app"
 
 @app.route("/")
 @app.route("/index.html")
@@ -444,27 +447,32 @@ def predict():
     # Use the native GCS URI format as requested by the user
     gs_uri = f"gs://{GCS_BUCKET_NAME}/{image_path}"
     
-    external_payload = {
-        "image_gcs_path": gs_uri,
-        "request_id": f"req-{request_id}-{new_img.id}"
-    }
-
     try:
-        # Map modality to service path (Assuming /predict/cfp for both or specific routes)
-        service_path = "/predict/cfp" if modality == "CFP" else "/predict/oct" # Update as needed
+        if modality == "CFP":
+            service_url = f"{CFP_SERVICE_URL}/predict/cfp"
+            payload = {
+                "image_path": gs_uri, # CFP service expects image_path
+                "request_id": f"req-{request_id}-{new_img.id}"
+            }
+        else: # OCT
+            service_url = f"{OCT_SERVICE_URL}/predict/infer"
+            payload = {
+                "image_gcs_path": gs_uri, # OCT service expects image_gcs_path
+                "request_id": f"req-{request_id}-{new_img.id}"
+            }
+
         response = requests.post(
-            f"{AI_SERVICE_URL}{service_path}",
-            json=external_payload,
+            service_url,
+            json=payload,
             timeout=180
         )
         
         if response.status_code == 200:
             result = response.json()
-            # Convert gs:// to https:// for frontend display
+            # Convert any gs:// URLs in the response to Signed URLs for frontend
             result = format_gcs_to_http(result)
             
             result_record.status = InferStatusEnum.success
-            # Store the shared analysis object or whole JSON
             result_record.result_json = result
         else:
             result_record.status = InferStatusEnum.failed

@@ -34,30 +34,37 @@ DISEASES = [
         "symptoms": ["視野周邊逐漸縮小 (管狀視野)", "夜晚看燈光有彩虹圈", "眼球脹痛", "伴隨頭痛、嘔吐 (急性期)"]
     },
     {
-        "disease_id": "Glaucoma",
-        "name_zh": "青光眼",
-        "name_en": "Glaucoma",
-        "description": "青光眼 (Glaucoma) 通常是由於眼壓過高導致視神經受損。若不治療，會導致視野縮小最終失明，被稱為「視力的小偷」。",
-        "symptoms": ["視野周邊逐漸縮小 (管狀視野)", "夜晚看燈光有彩虹圈", "眼球脹痛", "伴隨頭痛、嘔吐 (急性期)"]
+        "disease_id": "DME",
+        "name_zh": "糖尿病黃斑部水腫",
+        "name_en": "Diabetic Macular Edema",
+        "description": "糖尿病黃斑部水腫 (DME) 是糖尿病視網膜病變的併發症，液體滲漏進入黃斑部導致視力下降。",
+        "symptoms": ["中心視力下降", "視物變形", "對比敏感度降低", "色彩感知減弱"]
+    },
+    {
+        "disease_id": "Normal",
+        "name_zh": "無顯著病徵",
+        "name_en": "Normal",
+        "description": "視網膜結構完整，未發現顯著的病理性病變或異常徵兆。",
+        "symptoms": ["視力正常", "無視野異常"]
     }
 ]
 
 def seed():
     with app.app_context():
-        # Re-create tables if they don't match (dropping precisely these two)
-        # Note: If there is data in other tables referencing these, this might be tricky.
-        # But usually disease_symptoms is the only one.
         try:
-            db.session.execute(db.text("DROP TABLE IF EXISTS disease_symptoms"))
-            db.session.execute(db.text("DROP TABLE IF EXISTS eye_diseases"))
+            # Clear existing data
+            db.session.execute(db.text("SET FOREIGN_KEY_CHECKS = 0"))
+            db.session.execute(db.text("DELETE FROM disease_symptoms"))
+            db.session.execute(db.text("DELETE FROM eye_diseases"))
+            db.session.execute(db.text("SET FOREIGN_KEY_CHECKS = 1"))
             db.session.commit()
-            db.create_all()
-            print("Dropped and Recreated disease tables.")
+            print("Cleared existing disease tables.")
         except Exception as e:
             print(f"Error resetting tables: {e}")
             db.session.rollback()
 
         for d_data in DISEASES:
+            # Check if exists (though we cleared)
             disease = EyeDisease(
                 disease_id=d_data["disease_id"],
                 name_zh=d_data["name_zh"],

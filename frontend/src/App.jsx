@@ -24,6 +24,8 @@ function App() {
     // Viewer Overlay States
     const [showCam, setShowCam] = useState(true);
     const [showYolo, setShowYolo] = useState(false);
+    const [showAnalysis, setShowAnalysis] = useState(true);
+    const [showSegmentation, setShowSegmentation] = useState(true);
     const [camOpacity, setCamOpacity] = useState(0.5);
     const [yoloOpacity, setYoloOpacity] = useState(0.8);
     const [sideBySide, setSideBySide] = useState(false);
@@ -40,11 +42,6 @@ function App() {
             if (response.ok) {
                 const data = await response.json();
                 setSelectedRecord(data);
-
-                // Fetch disease info based on result
-                // REMOVED: const cfpData = data?.images?.find(img => img.modality === 'CFP');
-                // REMOVED: const primaryResult = cfpData?.result?.analysis?.high_risk?.[0] || cfpData?.result?.analysis?.low_risk?.[0];
-                // REMOVED: fetchDiseaseInfo(primaryResult?.name);
             } else {
                 setSelectedRecord(null);
             }
@@ -77,15 +74,13 @@ function App() {
     // Automatically fetch disease info when selectedRecord changes
     useEffect(() => {
         if (selectedRecord) {
-            const cfpData = selectedRecord?.images?.find(img => img.modality === 'CFP');
-            const analysis = cfpData?.result?.analysis;
+            const activeData = selectedRecord?.images?.find(img => img.modality === activeTab);
+            const analysis = activeData?.result?.analysis;
+            const diseaseName = analysis?.high_risk?.[0]?.name || activeData?.result?.analysis?.low_risk?.[0]?.name || (analysis ? "無病狀" : null);
 
-            if (analysis) {
-                const primaryResult = analysis.high_risk?.[0] || analysis.low_risk?.[0];
-                const diseaseName = primaryResult?.name || "無病狀";
+            if (diseaseName) {
                 fetchDiseaseInfo(diseaseName);
             } else {
-                // Analysis not yet available (processing)
                 setDiseaseInfo(null);
                 setDiseaseError(null);
             }
@@ -93,7 +88,7 @@ function App() {
             setDiseaseInfo(null);
             setDiseaseError(null);
         }
-    }, [selectedRecord]);
+    }, [selectedRecord, activeTab]);
 
     const fetchHistory = async () => {
         if (!patient?.id) return;
@@ -229,16 +224,14 @@ function App() {
     if (loading) return <div className="loading-screen">Loading SMART Context...</div>;
     if (error) return <div className="error-screen">{error}</div>;
 
-    const cfpData = selectedRecord?.images?.find(img => img.modality === 'CFP');
-    const result = cfpData?.result;
+    const activeData = selectedRecord?.images?.find(img => img.modality === activeTab);
+    const result = activeData?.result;
     const analysis = result?.analysis;
-    const isDR = analysis?.high_risk?.some(r => r.name === 'DR');
+    const isDR = activeTab === 'CFP' && analysis?.high_risk?.some(r => r.name === 'DR');
 
-    // Diagnostic logic helpers
     const topHighRisk = analysis?.high_risk?.[0];
-    const topLowRisk = analysis?.low_risk?.[0]; // Usually pre-sorted by backend
+    const topLowRisk = analysis?.low_risk?.[0];
     const primaryResult = topHighRisk || topLowRisk;
-
 
     return (
         <div className="container">
@@ -307,116 +300,118 @@ function App() {
                 <>
                     <div className="tabs-container">
                         <button className={`tab-btn ${activeTab === 'CFP' ? 'active' : ''}`} onClick={() => setActiveTab('CFP')}>CFP (彩色眼底圖)</button>
-                        {/* <button className={`tab-btn ${activeTab === 'OCT' ? 'active' : ''}`} disabled style={{ opacity: 0.5 }}>OCT (暫不開放)</button> */}
+                        <button className={`tab-btn ${activeTab === 'OCT' ? 'active' : ''}`} onClick={() => setActiveTab('OCT')}>OCT (斷層掃描)</button>
                     </div>
 
                     <div className="diagnostic-container">
-                        {/* 1. 左欄：影像與疊圖 (Left: Viewer) */}
-                        <div className="card image-viewer-card">
-                            <span className="item-label">Diagnostic Image Viewer 診斷圖像</span>
+                        {/* Column 1: Viewer & Upload */}
+                        <div className="column-left">
+                            <div className="card image-viewer-card">
+                                <span className="item-label">Diagnostic Image Viewer 診斷圖像</span>
 
-
-                            <div style={{ display: 'flex', gap: '10px', marginBottom: '10px' }}>
-                                <button className="primary-btn" style={{ flex: 1, padding: '8px', background: !sideBySide ? '#34495e' : '#95a5a6' }} onClick={() => setSideBySide(false)}>Overlay</button>
-                                <button className="primary-btn" style={{ flex: 1, padding: '8px', background: sideBySide ? '#34495e' : '#95a5a6' }} onClick={() => setSideBySide(true)}>Side-By-Side</button>
-                            </div>
-
-                            <div className="main-image-wrapper">
-                                {cfpData ? (
-                                    <>
-                                        <img
-                                            src={cfpData?.image_url || result?.images?.original}
-                                            alt="Base"
-                                            className="base-image"
-                                        />
-                                        {!sideBySide && showCam && result?.images?.cam_raw_url && (
-                                            <img src={result.images.cam_raw_url} alt="Heatmap" className="overlay-image" style={{ opacity: camOpacity }} />
-                                        )}
-                                        {!sideBySide && showYolo && isDR && result?.images?.yolo_url && (
-                                            <img src={result.images.yolo_url} alt="Detection" className="overlay-image" style={{ opacity: yoloOpacity }} />
-                                        )}
-                                    </>
-                                ) : <div style={{ color: '#ccc', textAlign: 'center', padding: '60px' }}>尚未上傳影像</div>}
-                            </div>
-
-                            {sideBySide && result?.images?.cam_raw_url && (
-                                <div className="main-image-wrapper" style={{ marginTop: '10px' }}>
-                                    <img src={result.images.cam_raw_url} alt="Heatmap View" className="base-image" />
+                                <div style={{ display: 'flex', gap: '10px', marginBottom: '10px' }}>
+                                    <button className="primary-btn" style={{ flex: 1, padding: '8px', background: !sideBySide ? '#34495e' : '#95a5a6' }} onClick={() => setSideBySide(false)}>Overlay</button>
+                                    <button className="primary-btn" style={{ flex: 1, padding: '8px', background: sideBySide ? '#34495e' : '#95a5a6' }} onClick={() => setSideBySide(true)}>Side-By-Side</button>
                                 </div>
-                            )}
 
-                            <div className="viewer-controls">
-                                <div className="control-group">
-                                    <span className="control-label">Grad-CAM (熱圖)</span>
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flex: 1 }}>
-                                        <label className="toggle-switch">
-                                            <input type="checkbox" checked={showCam} onChange={(e) => setShowCam(e.target.checked)} />
-                                            <span className="slider"></span>
-                                        </label>
-                                        <input type="range" min="0" max="1" step="0.1" value={camOpacity} onChange={(e) => setCamOpacity(parseFloat(e.target.value))} />
-                                    </div>
-                                </div>
-                                <div className="control-group" style={{ opacity: isDR ? 1 : 0.4 }}>
-                                    <span className="control-label">YOLO (病灶偵測)</span>
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flex: 1 }}>
-                                        <label className="toggle-switch">
-                                            <input
-                                                type="checkbox"
-                                                checked={showYolo && isDR}
-                                                onChange={(e) => setShowYolo(e.target.checked)}
-                                                disabled={!isDR}
+                                <div className="main-image-wrapper">
+                                    {activeData ? (
+                                        <>
+                                            <img
+                                                src={activeData?.image_url || result?.images?.original}
+                                                alt="Base"
+                                                className="base-image"
                                             />
-                                            <span className="slider"></span>
-                                        </label>
-                                        <input
-                                            type="range"
-                                            min="0" max="1" step="0.1"
-                                            value={yoloOpacity}
-                                            onChange={(e) => setYoloOpacity(parseFloat(e.target.value))}
-                                            disabled={!isDR}
-                                        />
-                                    </div>
+                                            {activeTab === 'CFP' && !sideBySide && showCam && result?.images?.cam_raw_url && (
+                                                <img src={result.images.cam_raw_url} alt="Heatmap" className="overlay-image" style={{ opacity: camOpacity }} />
+                                            )}
+                                            {activeTab === 'CFP' && !sideBySide && showYolo && isDR && result?.images?.yolo_url && (
+                                                <img src={result.images.yolo_url} alt="Detection" className="overlay-image" style={{ opacity: yoloOpacity }} />
+                                            )}
+                                            {activeTab === 'OCT' && !sideBySide && showAnalysis && result?.images?.analysis_url && (
+                                                <img src={result.images.analysis_url} alt="Analysis" className="overlay-image" />
+                                            )}
+                                            {activeTab === 'OCT' && !sideBySide && showCam && result?.images?.heatmap_url && (
+                                                <img src={result.images.heatmap_url} alt="OCT Heatmap" className="overlay-image" style={{ opacity: camOpacity }} />
+                                            )}
+                                            {activeTab === 'OCT' && !sideBySide && showSegmentation && result?.images?.segmentation_url && (
+                                                <img src={result.images.segmentation_url} alt="Segmentation" className="overlay-image" style={{ opacity: 0.8 }} />
+                                            )}
+                                        </>
+                                    ) : <div style={{ color: '#ccc', textAlign: 'center', padding: '60px' }}>尚未上傳影像</div>}
                                 </div>
+
+                                {sideBySide && (result?.images?.cam_raw_url || result?.images?.heatmap_url) && (
+                                    <div className="main-image-wrapper" style={{ marginTop: '10px' }}>
+                                        <img src={activeTab === 'CFP' ? result.images.cam_raw_url : result.images.heatmap_url} alt="Heatmap View" className="base-image" />
+                                    </div>
+                                )}
+
+                                {activeTab === 'CFP' ? (
+                                    <>
+                                        <div className="control-group">
+                                            <span className="control-label">Grad-CAM (熱圖)</span>
+                                            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flex: 1 }}>
+                                                <label className="toggle-switch">
+                                                    <input type="checkbox" checked={showCam} onChange={(e) => setShowCam(e.target.checked)} />
+                                                    <span className="slider"></span>
+                                                </label>
+                                                <input type="range" min="0" max="1" step="0.1" value={camOpacity} onChange={(e) => setCamOpacity(parseFloat(e.target.value))} />
+                                            </div>
+                                        </div>
+                                        <div className="control-group" style={{ opacity: isDR ? 1 : 0.4 }}>
+                                            <span className="control-label">YOLO (病灶偵測)</span>
+                                            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flex: 1 }}>
+                                                <label className="toggle-switch">
+                                                    <input type="checkbox" checked={showYolo && isDR} onChange={(e) => setShowYolo(e.target.checked)} disabled={!isDR} />
+                                                    <span className="slider"></span>
+                                                </label>
+                                                <input type="range" min="0" max="1" step="0.1" value={yoloOpacity} onChange={(e) => setYoloOpacity(parseFloat(e.target.value))} disabled={!isDR} />
+                                            </div>
+                                        </div>
+                                    </>
+                                ) : (
+                                    <>
+                                        <div className="control-group">
+                                            <span className="control-label">AI Analysis (分析標註)</span>
+                                            <label className="toggle-switch">
+                                                <input type="checkbox" checked={showAnalysis} onChange={(e) => setShowAnalysis(e.target.checked)} />
+                                                <span className="slider"></span>
+                                            </label>
+                                        </div>
+                                        <div className="control-group">
+                                            <span className="control-label">Grad-CAM (熱圖)</span>
+                                            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flex: 1 }}>
+                                                <label className="toggle-switch">
+                                                    <input type="checkbox" checked={showCam} onChange={(e) => setShowCam(e.target.checked)} />
+                                                    <span className="slider"></span>
+                                                </label>
+                                                <input type="range" min="0" max="1" step="0.1" value={camOpacity} onChange={(e) => setCamOpacity(parseFloat(e.target.value))} />
+                                            </div>
+                                        </div>
+                                        <div className="control-group">
+                                            <span className="control-label">Segmentation (層次分割)</span>
+                                            <label className="toggle-switch">
+                                                <input type="checkbox" checked={showSegmentation} onChange={(e) => setShowSegmentation(e.target.checked)} />
+                                                <span className="slider"></span>
+                                            </label>
+                                        </div>
+                                    </>
+                                )}
                             </div>
 
                             {isPractitioner && (
                                 <div className="upload-box">
-                                    <input type="file" onChange={(e) => handleFileChange(e, 'CFP')} />
-                                    <button onClick={() => handleUpload('CFP')} className="primary-btn" style={{ background: '#27ae60' }}>上傳且啟動 AI 診斷</button>
-                                    {cfpStatus && <p className="status-text">{cfpStatus}</p>}
+                                    <input type="file" onChange={(e) => handleFileChange(e, activeTab)} />
+                                    <button onClick={() => handleUpload(activeTab)} className="primary-btn" style={{ background: '#27ae60' }}>上傳且啟動 AI 診斷</button>
+                                    {(activeTab === 'CFP' ? cfpStatus : octStatus) && <p className="status-text">{activeTab === 'CFP' ? cfpStatus : octStatus}</p>}
                                 </div>
                             )}
-
-                            {/* Debug Info */}
-                            {/* {result && (
-                                <div style={{ marginTop: '10px', fontSize: '0.8rem' }}>
-                                    <button
-                                        onClick={() => setShowDebugJSON(!showDebugJSON)}
-                                        style={{ background: 'none', border: 'none', color: '#3498db', cursor: 'pointer', textDecoration: 'underline' }}
-                                    >
-                                        {showDebugJSON ? '隱藏原始數據' : '檢視原始 AI 數據 (除錯用)'}
-                                    </button>
-                                    {showDebugJSON && (
-                                        <pre style={{
-                                            background: '#f4f4f4',
-                                            padding: '10px',
-                                            borderRadius: '5px',
-                                            textAlign: 'left',
-                                            maxHeight: '200px',
-                                            overflow: 'auto',
-                                            marginTop: '5px'
-                                        }}>
-                                            {JSON.stringify(result, null, 2)}
-                                        </pre>
-                                    )}
-                                </div>
-                            )} */}
                         </div>
 
-                        {/* 2. 中欄：診斷結果 (Middle: Results) */}
+                        {/* Column 2: Clinical Results */}
                         <div className="card clinical-card">
                             <span className="item-label">Diagnosis Results 診斷結果</span>
-
                             <div className="clinical-item">
                                 <span className="item-label">Primary Disease 診察疾病</span>
                                 <div className="item-value" style={{ color: topHighRisk ? '#e67e22' : (topLowRisk ? '#27ae60' : (analysis ? '#2c3e50' : '#7f8c8d')) }}>
@@ -436,17 +431,10 @@ function App() {
                                     <span className="item-label">Confidence 信心度 (醫專用)</span>
                                     <div className="item-value">
                                         {(() => {
-                                            if (primaryResult?.prob) {
-                                                return `${(primaryResult.prob * 100).toFixed(1)}%`;
-                                            }
+                                            if (primaryResult?.prob) return `${(primaryResult.prob * 100).toFixed(1)}%`;
                                             if (analysis?.all_probs) {
-                                                const probs = Array.isArray(analysis.all_probs)
-                                                    ? analysis.all_probs
-                                                    : Object.values(analysis.all_probs);
-                                                if (probs.length > 0) {
-                                                    const maxProb = Math.max(...probs);
-                                                    return `${((1 - maxProb) * 100).toFixed(1)}%`;
-                                                }
+                                                const probs = Array.isArray(analysis.all_probs) ? analysis.all_probs : Object.values(analysis.all_probs);
+                                                if (probs.length > 0) return `${((1 - Math.max(...probs)) * 100).toFixed(1)}%`;
                                             }
                                             return 'N/A';
                                         })()}
@@ -474,25 +462,52 @@ function App() {
                                 </p>
                             </div>
 
-                            {(result?.images?.cam_raw_url || result?.images?.yolo_url) && (
+                            {activeTab === 'OCT' && result?.marking && (
+                                <div className="diagnosis-text" style={{ padding: '10px', background: '#ecf0f1', borderRadius: '5px', marginTop: '10px' }}>
+                                    <span className="item-label">Image Marking Info</span>
+                                    <pre style={{ fontSize: '0.8rem', whiteSpace: 'pre-wrap', marginTop: '5px' }}>
+                                        {JSON.stringify(result.marking, null, 2)}
+                                    </pre>
+                                </div>
+                            )}
+
+                            {(result?.images?.cam_raw_url || result?.images?.yolo_url || result?.images?.heatmap_url || result?.images?.analysis_url || result?.images?.segmentation_url) && (
                                 <div className="thumbnail-row">
-                                    {result?.images?.cam_raw_url && (
+                                    {activeTab === 'CFP' && result?.images?.cam_raw_url && (
                                         <div className="thumbnail-item">
                                             <span className="item-label">Heatmap</span>
                                             <img src={result.images.cam_raw_url} alt="Heatmap" />
                                         </div>
                                     )}
-                                    {result?.images?.yolo_url && (
+                                    {activeTab === 'CFP' && result?.images?.yolo_url && (
                                         <div className="thumbnail-item">
                                             <span className="item-label">ROI Summary</span>
                                             <img src={result.images.yolo_url} alt="ROI" />
+                                        </div>
+                                    )}
+                                    {activeTab === 'OCT' && result?.images?.analysis_url && (
+                                        <div className="thumbnail-item">
+                                            <span className="item-label">Analysis</span>
+                                            <img src={result.images.analysis_url} alt="Analysis" />
+                                        </div>
+                                    )}
+                                    {activeTab === 'OCT' && result?.images?.heatmap_url && (
+                                        <div className="thumbnail-item">
+                                            <span className="item-label">Heatmap</span>
+                                            <img src={result.images.heatmap_url} alt="Heatmap" />
+                                        </div>
+                                    )}
+                                    {activeTab === 'OCT' && result?.images?.segmentation_url && (
+                                        <div className="thumbnail-item">
+                                            <span className="item-label">Segmentation</span>
+                                            <img src={result.images.segmentation_url} alt="Segmentation" />
                                         </div>
                                     )}
                                 </div>
                             )}
                         </div>
 
-                        {/* 3. 右欄：疾病資訊與症狀 (Right: Disease Info) */}
+                        {/* Column 3: Disease Explanation */}
                         <div className="card explanation-card">
                             <span className="item-label">Disease Explanation 疾病詳細資訊</span>
                             {diseaseInfo ? (
@@ -542,7 +557,6 @@ function App() {
                 </div>
             )}
 
-            {/* History Modal */}
             {showHistoryModal && (
                 <div className="modal-overlay">
                     <div className="modal-content">
