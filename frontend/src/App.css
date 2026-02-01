@@ -571,3 +571,48 @@ input:checked+.slider {
 input:checked+.slider:before {
   transform: translateX(22px);
 }
+
+/* Debug Panel */
+.debug-panel {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  z-index: 2000;
+  background: #f8f9fa;
+  border: 1px solid #ddd;
+  border-radius: 0 8px 0 0;
+  box-shadow: 2px 0 10px rgba(0,0,0,0.1);
+  max-width: 400px;
+  max-height: 50vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.debug-toggle {
+  padding: 8px 12px;
+  background: #34495e;
+  color: white;
+  border: none;
+  cursor: pointer;
+  font-size: 0.8rem;
+  border-radius: 0 8px 0 0;
+  font-weight: 600;
+}
+
+.debug-toggle:hover {
+  background: #2c3e50;
+}
+
+.debug-content {
+  padding: 15px;
+  overflow: auto;
+  font-size: 0.75rem;
+  background: #fff;
+  border-top: 1px solid #ddd;
+}
+
+.debug-content pre {
+  margin: 0;
+  white-space: pre-wrap;
+  word-wrap: break-word;
+}

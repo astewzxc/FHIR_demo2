@@ -224,7 +224,7 @@ function App() {
     if (loading) return <div className="loading-screen">Loading SMART Context...</div>;
     if (error) return <div className="error-screen">{error}</div>;
 
-    const activeData = selectedRecord?.images?.find(img => img.modality === activeTab);
+    const activeData = selectedRecord?.images?.find(img => img.modality.toUpperCase() === activeTab.toUpperCase());
     const result = activeData?.result;
     const analysis = result?.analysis;
     const isDR = activeTab === 'CFP' && analysis?.high_risk?.some(r => r.name === 'DR');
@@ -581,6 +581,21 @@ function App() {
                     </div>
                 </div>
             )}
+
+            {/* Debug JSON Viewer */}
+            <div className={`debug-panel ${showDebugJSON ? 'expanded' : ''}`}>
+                <button
+                    className="debug-toggle"
+                    onClick={() => setShowDebugJSON(!showDebugJSON)}
+                >
+                    {showDebugJSON ? '收合 Debug JSON' : '展開 Debug JSON'}
+                </button>
+                {showDebugJSON && (
+                    <div className="debug-content">
+                        <pre>{JSON.stringify(selectedRecord, null, 2)}</pre>
+                    </div>
+                )}
+            </div>
         </div>
     );
 }

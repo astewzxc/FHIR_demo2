@@ -457,8 +457,7 @@ def predict():
         else: # OCT
             service_url = f"{OCT_SERVICE_URL}/predict/infer"
             payload = {
-                "image_gcs_path": gs_uri, # OCT service expects image_gcs_path
-                "request_id": f"req-{request_id}-{new_img.id}"
+                "image_url": gs_uri
             }
 
         response = requests.post(
