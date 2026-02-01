@@ -74,9 +74,28 @@ function App() {
     // Automatically fetch disease info when selectedRecord changes
     useEffect(() => {
         if (selectedRecord) {
-            const activeData = selectedRecord?.images?.find(img => img.modality === activeTab);
+            const activeData = selectedRecord?.images?.find(img => img.modality.toUpperCase() === activeTab.toUpperCase());
             const analysis = activeData?.result?.analysis;
-            const diseaseName = analysis?.high_risk?.[0]?.name || activeData?.result?.analysis?.low_risk?.[0]?.name || (analysis ? "無病狀" : null);
+
+            let diseaseName = analysis?.high_risk?.[0]?.name || analysis?.low_risk?.[0]?.name;
+
+            // Fallback for OCT/results if standard categories are empty: find max prob in all_probs
+            if (!diseaseName && analysis?.all_probs) {
+                const probs = analysis.all_probs;
+                let maxProb = -1;
+                let topKey = null;
+                Object.entries(probs).forEach(([key, val]) => {
+                    if (val > maxProb) {
+                        maxProb = val;
+                        topKey = key;
+                    }
+                });
+                diseaseName = topKey;
+            }
+
+            if (!diseaseName && analysis) {
+                diseaseName = "無病狀";
+            }
 
             if (diseaseName) {
                 fetchDiseaseInfo(diseaseName);
@@ -231,7 +250,23 @@ function App() {
 
     const topHighRisk = analysis?.high_risk?.[0];
     const topLowRisk = analysis?.low_risk?.[0];
-    const primaryResult = topHighRisk || topLowRisk;
+    let primaryResult = topHighRisk || topLowRisk;
+
+    // Fallback for OCT if standard categories are empty: find max prob in all_probs
+    if (!primaryResult && analysis?.all_probs) {
+        const probs = analysis.all_probs;
+        let maxProb = -1;
+        let topKey = null;
+        Object.entries(probs).forEach(([key, val]) => {
+            if (val > maxProb) {
+                maxProb = val;
+                topKey = key;
+            }
+        });
+        if (topKey) {
+            primaryResult = { name: topKey, prob: maxProb };
+        }
+    }
 
     return (
         <div className="container">
@@ -328,14 +363,11 @@ function App() {
                                             {activeTab === 'CFP' && !sideBySide && showYolo && isDR && result?.images?.yolo_url && (
                                                 <img src={result.images.yolo_url} alt="Detection" className="overlay-image" style={{ opacity: yoloOpacity }} />
                                             )}
+                                            {activeTab === 'OCT' && !sideBySide && showSegmentation && result?.images?.segmentation_url && (
+                                                <img src={result.images.segmentation_url} alt="Segmentation" className="overlay-image" style={{ opacity: 1.0 }} />
+                                            )}
                                             {activeTab === 'OCT' && !sideBySide && showAnalysis && result?.images?.analysis_url && (
                                                 <img src={result.images.analysis_url} alt="Analysis" className="overlay-image" />
-                                            )}
-                                            {activeTab === 'OCT' && !sideBySide && showCam && result?.images?.heatmap_url && (
-                                                <img src={result.images.heatmap_url} alt="OCT Heatmap" className="overlay-image" style={{ opacity: camOpacity }} />
-                                            )}
-                                            {activeTab === 'OCT' && !sideBySide && showSegmentation && result?.images?.segmentation_url && (
-                                                <img src={result.images.segmentation_url} alt="Segmentation" className="overlay-image" style={{ opacity: 0.8 }} />
                                             )}
                                         </>
                                     ) : <div style={{ color: '#ccc', textAlign: 'center', padding: '60px' }}>尚未上傳影像</div>}
@@ -380,16 +412,6 @@ function App() {
                                             </label>
                                         </div>
                                         <div className="control-group">
-                                            <span className="control-label">Grad-CAM (熱圖)</span>
-                                            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flex: 1 }}>
-                                                <label className="toggle-switch">
-                                                    <input type="checkbox" checked={showCam} onChange={(e) => setShowCam(e.target.checked)} />
-                                                    <span className="slider"></span>
-                                                </label>
-                                                <input type="range" min="0" max="1" step="0.1" value={camOpacity} onChange={(e) => setCamOpacity(parseFloat(e.target.value))} />
-                                            </div>
-                                        </div>
-                                        <div className="control-group">
                                             <span className="control-label">Segmentation (層次分割)</span>
                                             <label className="toggle-switch">
                                                 <input type="checkbox" checked={showSegmentation} onChange={(e) => setShowSegmentation(e.target.checked)} />
@@ -421,9 +443,15 @@ function App() {
 
                             <div className="clinical-item">
                                 <span className="item-label">Risk Level 風險等級</span>
-                                <div className={`risk-level ${topHighRisk ? 'high' : (topLowRisk ? 'low' : (analysis ? 'normal' : 'na'))}`}>
-                                    {analysis ? (topHighRisk ? 'High' : (topLowRisk ? 'Low' : 'Normal')) : 'N/A'}
-                                </div>
+                                {analysis?.risk_level ? (
+                                    <div className={`risk-level ${analysis.risk_level.toLowerCase()}`}>
+                                        {analysis.risk_level.charAt(0).toUpperCase() + analysis.risk_level.slice(1)}
+                                    </div>
+                                ) : (
+                                    <div className={`risk-level ${topHighRisk ? 'high' : (topLowRisk ? 'low' : (analysis ? 'normal' : 'na'))}`}>
+                                        {analysis ? (topHighRisk ? 'High' : (topLowRisk ? 'Low' : 'Normal')) : 'N/A'}
+                                    </div>
+                                )}
                             </div>
 
                             {isPractitioner && (

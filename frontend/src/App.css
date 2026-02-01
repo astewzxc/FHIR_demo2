@@ -211,14 +211,19 @@
   color: #2e7d32;
 }
 
-.risk-level.medium {
-  background: #fff3e0;
-  color: #e65100;
+.risk-level.high {
+  background: #e74c3c;
+  color: white;
 }
 
-.risk-level.high {
-  background: #ffebee;
-  color: #c62828;
+.risk-level.medium {
+  background: #e67e22;
+  color: white;
+}
+
+.risk-level.low {
+  background: #27ae60;
+  color: white;
 }
 
 .risk-level.normal {
@@ -581,7 +586,7 @@ input:checked+.slider:before {
   background: #f8f9fa;
   border: 1px solid #ddd;
   border-radius: 0 8px 0 0;
-  box-shadow: 2px 0 10px rgba(0,0,0,0.1);
+  box-shadow: 2px 0 10px rgba(0, 0, 0, 0.1);
   max-width: 400px;
   max-height: 50vh;
   display: flex;
