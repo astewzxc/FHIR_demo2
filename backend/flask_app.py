@@ -264,7 +264,7 @@ def get_latest_request(patient_id):
             "modality": img.modality.value,
             "image_path": img.image_path, # This is the blob name
             "image_url": signed_url, 
-            "result": res.result_json if res else None,
+            "result": format_gcs_to_http(res.result_json) if res else None,
             "status": res.status.value if res else None
         })
     
@@ -294,7 +294,7 @@ def get_patient_history(patient_id):
                 "modality": img.modality.value,
                 "image_path": img.image_path, # This is the blob name
                 "image_url": signed_url,
-                "result": res.result_json if res else None,
+                "result": format_gcs_to_http(res.result_json) if res else None,
                 "status": res.status.value if res else None
             })
         
@@ -468,8 +468,6 @@ def predict():
         
         if response.status_code == 200:
             result = response.json()
-            # Convert any gs:// URLs in the response to Signed URLs for frontend
-            result = format_gcs_to_http(result)
             
             result_record.status = InferStatusEnum.success
             result_record.result_json = result
@@ -495,7 +493,7 @@ def predict():
         "image_path": image_path,
         "request_id": request_id,
         "modality": modality,
-        "ai_result": result_record.result_json,
+        "ai_result": format_gcs_to_http(result_record.result_json),
         "status": result_record.status.value
     })
 
