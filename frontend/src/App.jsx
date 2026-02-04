@@ -429,6 +429,8 @@ function App() {
                                     {(activeTab === 'CFP' ? cfpStatus : octStatus) && <p className="status-text">{activeTab === 'CFP' ? cfpStatus : octStatus}</p>}
                                 </div>
                             )}
+
+                            
                         </div>
 
                         {/* Column 2: Clinical Results */}
@@ -611,7 +613,7 @@ function App() {
             )}
 
             {/* Debug JSON Viewer */}
-            <div className={`debug-panel ${showDebugJSON ? 'expanded' : ''}`}>
+            {/* <div className={`debug-panel ${showDebugJSON ? 'expanded' : ''}`}>
                 <button
                     className="debug-toggle"
                     onClick={() => setShowDebugJSON(!showDebugJSON)}
@@ -623,7 +625,31 @@ function App() {
                         <pre>{JSON.stringify(selectedRecord, null, 2)}</pre>
                     </div>
                 )}
-            </div>
+            </div> */}
+            {/* Debug Info */}
+            {result && (
+                <div style={{ marginTop: '10px', fontSize: '0.8rem' }}>
+                    <button
+                        onClick={() => setShowDebugJSON(!showDebugJSON)}
+                        style={{ background: 'none', border: 'none', color: '#3498db', cursor: 'pointer', textDecoration: 'underline' }}
+                    >
+                        {showDebugJSON ? '隱藏原始數據' : '檢視原始 AI 數據 (除錯用)'}
+                    </button>
+                    {showDebugJSON && (
+                        <pre style={{
+                            background: '#f4f4f4',
+                            padding: '10px',
+                            borderRadius: '5px',
+                            textAlign: 'left',
+                            maxHeight: '200px',
+                            overflow: 'auto',
+                            marginTop: '5px'
+                        }}>
+                            {JSON.stringify(result, null, 2)}
+                        </pre>
+                    )}
+                </div>
+            )}
         </div>
     );
 }

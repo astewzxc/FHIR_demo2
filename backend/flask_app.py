@@ -451,7 +451,7 @@ def predict():
         if modality == "CFP":
             service_url = f"{CFP_SERVICE_URL}/predict/cfp"
             payload = {
-                "image_path": gs_uri, # CFP service expects image_path
+                "image_gcs_path": gs_uri, # CFP service expects image_gcs_path
                 "request_id": f"req-{request_id}-{new_img.id}"
             }
         else: # OCT
