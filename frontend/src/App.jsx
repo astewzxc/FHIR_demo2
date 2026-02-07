@@ -19,6 +19,7 @@ function App() {
     const [showAllHistory, setShowAllHistory] = useState(false);
     const [historyFilterStartDate, setHistoryFilterStartDate] = useState("");
     const [historyFilterEndDate, setHistoryFilterEndDate] = useState("");
+    const [historyFilterId, setHistoryFilterId] = useState("");
 
     // UI States
     const [activeTab, setActiveTab] = useState('CFP');
@@ -673,33 +674,49 @@ function App() {
                             </button>
                         </div>
 
-                        <div className="history-filters" style={{ display: 'flex', gap: '15px', marginBottom: '20px', flexWrap: 'wrap', background: '#f8f9fa', padding: '15px', borderRadius: '8px' }}>
-                            <div className="filter-group" style={{ flex: 1, minWidth: '150px' }}>
-                                <label style={{ display: 'block', marginBottom: '5px', fontSize: '0.8rem', color: '#666' }}>查詢眼別 (Eye)</label>
-                                <select
-                                    value={historyFilterEye}
-                                    onChange={(e) => setHistoryFilterEye(e.target.value)}
-                                    className="lateral-select-compact"
-                                    style={{ width: '100%', padding: '8px' }}
-                                >
-                                    <option value="All">全部 (All)</option>
-                                    <option value="Left">左眼 (Left)</option>
-                                    <option value="Right">右眼 (Right)</option>
-                                </select>
+                        <div className="history-filters" style={{ display: 'flex', flexDirection: 'column', gap: '20px', marginBottom: '20px', background: '#f8f9fa', padding: '15px', borderRadius: '8px' }}>
+                            {/* Row 1: Eye, Time Sort, Search ID */}
+                            <div style={{ display: 'flex', gap: '25px' }}>
+                                <div style={{ flex: 1 }}>
+                                    <label style={{ display: 'block', marginBottom: '5px', fontSize: '0.8rem', color: '#666' }}>查詢眼別 (Eye)</label>
+                                    <select
+                                        value={historyFilterEye}
+                                        onChange={(e) => setHistoryFilterEye(e.target.value)}
+                                        className="lateral-select-compact"
+                                        style={{ width: '100%', padding: '4px' }}
+                                    >
+                                        <option value="All">全部 (All)</option>
+                                        <option value="Left">左眼 (Left)</option>
+                                        <option value="Right">右眼 (Right)</option>
+                                    </select>
+                                </div>
+                                <div style={{ flex: 1 }}>
+                                    <label style={{ display: 'block', marginBottom: '5px', fontSize: '0.8rem', color: '#666' }}>時間排序 (Time)</label>
+                                    <select
+                                        value={historySortOrder}
+                                        onChange={(e) => setHistorySortOrder(e.target.value)}
+                                        className="lateral-select-compact"
+                                        style={{ width: '100%', padding: '4px' }}
+                                    >
+                                        <option value="desc">由新到舊 (Newest)</option>
+                                        <option value="asc">由舊到新 (Oldest)</option>
+                                    </select>
+                                </div>
+                                <div style={{ flex: 1 }}>
+                                    <label style={{ display: 'block', marginBottom: '5px', fontSize: '0.8rem', color: '#666' }}>搜尋 ID (Search ID)</label>
+                                    <input
+                                        type="text"
+                                        value={historyFilterId}
+                                        onChange={(e) => setHistoryFilterId(e.target.value)}
+                                        placeholder="輸入 ID..."
+                                        className="lateral-select-compact"
+                                        style={{ width: '100%', padding: '4px' }}
+                                    />
+                                </div>
                             </div>
-                            <div className="filter-group" style={{ flex: 1, minWidth: '150px' }}>
-                                <label style={{ display: 'block', marginBottom: '5px', fontSize: '0.8rem', color: '#666' }}>時間排序 (Time)</label>
-                                <select
-                                    value={historySortOrder}
-                                    onChange={(e) => setHistorySortOrder(e.target.value)}
-                                    className="lateral-select-compact"
-                                    style={{ width: '100%', padding: '8px' }}
-                                >
-                                    <option value="desc">由新到舊 (Newest)</option>
-                                    <option value="asc">由舊到新 (Oldest)</option>
-                                </select>
-                            </div>
-                            <div className="filter-group" style={{ flex: '2', minWidth: '300px', display: 'flex', gap: '10px', alignItems: 'flex-end' }}>
+
+                            {/* Row 2: Start Date, End Date, Buttons */}
+                            <div style={{ display: 'flex', gap: '25px', alignItems: 'flex-end' }}>
                                 <div style={{ flex: 1 }}>
                                     <label style={{ display: 'block', marginBottom: '5px', fontSize: '0.8rem', color: '#666' }}>開始日期</label>
                                     <input
@@ -720,10 +737,10 @@ function App() {
                                         style={{ width: '100%', padding: '6px' }}
                                     />
                                 </div>
-                                <div style={{ display: 'flex', gap: '5px' }}>
+                                <div style={{ flex: 1, display: 'flex', gap: '8px' }}>
                                     <button
                                         className="primary-btn"
-                                        style={{ padding: '8px 15px', fontSize: '0.9rem' }}
+                                        style={{ flex: 1, padding: '8px 5px', fontSize: '0.9rem' }}
                                         onClick={() => {
                                             setShowAllHistory(true);
                                             fetchHistory();
@@ -733,14 +750,13 @@ function App() {
                                     </button>
                                     <button
                                         className="secondary-btn"
-                                        style={{ padding: '8px 10px', fontSize: '0.9rem', background: '#eee', border: '1px solid #ccc' }}
+                                        style={{ flex: 1, padding: '8px 5px', fontSize: '0.9rem', background: '#eee', border: '1px solid #ccc' }}
                                         onClick={() => {
                                             setHistoryFilterStartDate("");
                                             setHistoryFilterEndDate("");
-                                            // Optionally immediately refetch top 3
-                                            // setTimeout(() => fetchHistory(3), 0);
+                                            setHistoryFilterId("");
                                         }}
-                                        title="清除日期"
+                                        title="清除過濾器"
                                     >
                                         重置
                                     </button>
@@ -755,6 +771,13 @@ function App() {
                                 // Apply Eye Filter
                                 if (historyFilterEye !== "All") {
                                     filtered = filtered.filter(item => item.eye_lateral === historyFilterEye);
+                                }
+
+                                // Apply ID Filter
+                                if (historyFilterId.trim() !== "") {
+                                    filtered = filtered.filter(item =>
+                                        item.request_id.toString().toLowerCase().includes(historyFilterId.toLowerCase())
+                                    );
                                 }
 
                                 // Apply Time Sort
