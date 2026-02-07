@@ -35,6 +35,7 @@ function App() {
     const [octStatus, setOctStatus] = useState("");
     const [cfpFile, setCfpFile] = useState(null);
     const [cfpStatus, setCfpStatus] = useState("");
+    const [isUploading, setIsUploading] = useState(false);
 
     const fetchLatestRecord = async (patientId) => {
         try {
@@ -170,6 +171,7 @@ function App() {
         formData.append("modality", type);
 
         try {
+            setIsUploading(true);
             setStatus("Uploading...");
             const response = await fetch("/upload", {
                 method: "POST",
@@ -204,6 +206,8 @@ function App() {
         } catch (error) {
             console.error(`Error during ${type} upload/predict:`, error);
             setStatus("Error processing image.");
+        } finally {
+            setIsUploading(false);
         }
     };
 
@@ -338,6 +342,26 @@ function App() {
                         <button className={`tab-btn ${activeTab === 'OCT' ? 'active' : ''}`} onClick={() => setActiveTab('OCT')}>OCT (斷層掃描)</button>
                     </div>
 
+                    {isPractitioner && (
+                        <div className="upload-box">
+                            <input type="file" onChange={(e) => handleFileChange(e, activeTab)} />
+                            <button
+                                onClick={() => handleUpload(activeTab)}
+                                className="primary-btn"
+                                style={{ background: '#27ae60', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}
+                                disabled={isUploading}
+                            >
+                                {isUploading ? (
+                                    <>
+                                        <span className="btn-spinner"></span>
+                                        AI推論請稍後... (Processing...)
+                                    </>
+                                ) : "上傳且啟動 AI 診斷"}
+                            </button>
+                            {(activeTab === 'CFP' ? cfpStatus : octStatus) && <p className="status-text">{activeTab === 'CFP' ? cfpStatus : octStatus}</p>}
+                        </div>
+                    )}
+
                     <div className="diagnostic-container">
                         {/* Column 1: Viewer & Upload */}
                         <div className="column-left">
@@ -421,16 +445,6 @@ function App() {
                                     </>
                                 )}
                             </div>
-
-                            {isPractitioner && (
-                                <div className="upload-box">
-                                    <input type="file" onChange={(e) => handleFileChange(e, activeTab)} />
-                                    <button onClick={() => handleUpload(activeTab)} className="primary-btn" style={{ background: '#27ae60' }}>上傳且啟動 AI 診斷</button>
-                                    {(activeTab === 'CFP' ? cfpStatus : octStatus) && <p className="status-text">{activeTab === 'CFP' ? cfpStatus : octStatus}</p>}
-                                </div>
-                            )}
-
-
                         </div>
 
                         {/* Column 2: Clinical Results */}
@@ -498,35 +512,6 @@ function App() {
                                     <pre style={{ fontSize: '0.8rem', whiteSpace: 'pre-wrap', marginTop: '5px' }}>
                                         {JSON.stringify(result.marking, null, 2)}
                                     </pre>
-                                </div>
-                            )}
-
-                            {(result?.images?.cam_raw_url || result?.images?.yolo_url || result?.images?.heatmap_url || result?.images?.analysis_url || result?.images?.segmentation_url) && (
-                                <div className="thumbnail-row">
-                                    {activeTab === 'CFP' && result?.images?.cam_raw_url && (
-                                        <div className="thumbnail-item">
-                                            <span className="item-label">Heatmap</span>
-                                            <img src={result.images.cam_raw_url} alt="Heatmap" />
-                                        </div>
-                                    )}
-                                    {activeTab === 'CFP' && result?.images?.yolo_url && (
-                                        <div className="thumbnail-item">
-                                            <span className="item-label">ROI Summary</span>
-                                            <img src={result.images.yolo_url} alt="ROI" />
-                                        </div>
-                                    )}
-                                    {activeTab === 'OCT' && result?.images?.analysis_url && (
-                                        <div className="thumbnail-item">
-                                            <span className="item-label">Analysis</span>
-                                            <img src={result.images.analysis_url} alt="Analysis" />
-                                        </div>
-                                    )}
-                                    {activeTab === 'OCT' && result?.images?.segmentation_url && (
-                                        <div className="thumbnail-item">
-                                            <span className="item-label">Segmentation</span>
-                                            <img src={result.images.segmentation_url} alt="Segmentation" />
-                                        </div>
-                                    )}
                                 </div>
                             )}
                         </div>
@@ -603,45 +588,6 @@ function App() {
                         </div>
                         <button className="primary-btn" style={{ width: '100%', marginTop: '20px' }} onClick={() => setShowHistoryModal(false)}>關閉視窗</button>
                     </div>
-                </div>
-            )}
-
-            {/* Debug JSON Viewer */}
-            {/* <div className={`debug-panel ${showDebugJSON ? 'expanded' : ''}`}>
-                <button
-                    className="debug-toggle"
-                    onClick={() => setShowDebugJSON(!showDebugJSON)}
-                >
-                    {showDebugJSON ? '收合 Debug JSON' : '展開 Debug JSON'}
-                </button>
-                {showDebugJSON && (
-                    <div className="debug-content">
-                        <pre>{JSON.stringify(selectedRecord, null, 2)}</pre>
-                    </div>
-                )}
-            </div> */}
-            {/* Debug Info */}
-            {result && (
-                <div style={{ marginTop: '10px', fontSize: '0.8rem' }}>
-                    <button
-                        onClick={() => setShowDebugJSON(!showDebugJSON)}
-                        style={{ background: 'none', border: 'none', color: '#3498db', cursor: 'pointer', textDecoration: 'underline' }}
-                    >
-                        {showDebugJSON ? '隱藏原始數據' : '檢視原始 AI 數據 (除錯用)'}
-                    </button>
-                    {showDebugJSON && (
-                        <pre style={{
-                            background: '#f4f4f4',
-                            padding: '10px',
-                            borderRadius: '5px',
-                            textAlign: 'left',
-                            maxHeight: '200px',
-                            overflow: 'auto',
-                            marginTop: '5px'
-                        }}>
-                            {JSON.stringify(result, null, 2)}
-                        </pre>
-                    )}
                 </div>
             )}
         </div>
