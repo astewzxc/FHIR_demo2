@@ -337,10 +337,6 @@ function App() {
 
             {selectedRecord && (
                 <>
-                    <div className="tabs-container">
-                        <button className={`tab-btn ${activeTab === 'CFP' ? 'active' : ''}`} onClick={() => setActiveTab('CFP')}>CFP (彩色眼底圖)</button>
-                        <button className={`tab-btn ${activeTab === 'OCT' ? 'active' : ''}`} onClick={() => setActiveTab('OCT')}>OCT (斷層掃描)</button>
-                    </div>
 
                     {isPractitioner && (
                         <div className="upload-box">
@@ -354,208 +350,220 @@ function App() {
                                 {isUploading ? (
                                     <>
                                         <span className="btn-spinner"></span>
-                                        AI推論請稍後... (Processing...)
+                                        AI推論中請稍後... (Processing...)
                                     </>
-                                ) : "上傳且啟動 AI 診斷"}
+                                ) : "上傳並啟動 AI 診斷"}
                             </button>
                             {(activeTab === 'CFP' ? cfpStatus : octStatus) && <p className="status-text">{activeTab === 'CFP' ? cfpStatus : octStatus}</p>}
                         </div>
                     )}
 
-                    <div className="diagnostic-container">
-                        {/* Column 1: Viewer & Upload */}
-                        <div className="column-left">
-                            <div className="card image-viewer-card">
-                                <span className="item-label">Diagnostic Image Viewer 診斷圖像</span>
-
-                                <div style={{ display: 'flex', gap: '10px', marginBottom: '10px' }}>
-                                    <button className="primary-btn" style={{ flex: 1, padding: '8px', background: !sideBySide ? '#34495e' : '#95a5a6' }} onClick={() => setSideBySide(false)}>Overlay</button>
-                                    <button className="primary-btn" style={{ flex: 1, padding: '8px', background: sideBySide ? '#34495e' : '#95a5a6' }} onClick={() => setSideBySide(true)}>Side-By-Side</button>
-                                </div>
-
-                                <div className="main-image-wrapper">
-                                    {activeData ? (
-                                        <>
-                                            <img
-                                                src={activeData?.image_url || result?.images?.original}
-                                                alt="Base"
-                                                className="base-image"
-                                            />
-                                            {activeTab === 'CFP' && !sideBySide && showCam && result?.images?.cam_raw_url && (
-                                                <img src={result.images.cam_raw_url} alt="Heatmap" className="overlay-image" style={{ opacity: camOpacity }} />
-                                            )}
-                                            {activeTab === 'CFP' && !sideBySide && showYolo && isDR && result?.images?.yolo_url && (
-                                                <img src={result.images.yolo_url} alt="Detection" className="overlay-image" style={{ opacity: yoloOpacity }} />
-                                            )}
-                                            {activeTab === 'OCT' && !sideBySide && showSegmentation && result?.images?.segmentation_url && (
-                                                <img src={result.images.segmentation_url} alt="Segmentation" className="overlay-image" style={{ opacity: 1.0 }} />
-                                            )}
-                                            {activeTab === 'OCT' && !sideBySide && showAnalysis && result?.images?.analysis_url && (
-                                                <img src={result.images.analysis_url} alt="Analysis" className="overlay-image" />
-                                            )}
-                                        </>
-                                    ) : <div style={{ color: '#ccc', textAlign: 'center', padding: '60px' }}>尚未上傳影像</div>}
-                                </div>
-
-                                {sideBySide && (result?.images?.cam_raw_url || (activeTab === 'OCT' && result?.images?.segmentation_url)) && (
-                                    <div className="main-image-wrapper" style={{ marginTop: '10px' }}>
-                                        <img src={activeTab === 'CFP' ? result.images.cam_raw_url : result.images.segmentation_url} alt="Viewer View" className="base-image" />
-                                    </div>
-                                )}
-
-                                {activeTab === 'CFP' ? (
-                                    <>
-                                        <div className="control-group">
-                                            <span className="control-label">Grad-CAM (熱圖)</span>
-                                            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flex: 1 }}>
-                                                <label className="toggle-switch">
-                                                    <input type="checkbox" checked={showCam} onChange={(e) => setShowCam(e.target.checked)} />
-                                                    <span className="slider"></span>
-                                                </label>
-                                                <input type="range" min="0" max="1" step="0.1" value={camOpacity} onChange={(e) => setCamOpacity(parseFloat(e.target.value))} />
-                                            </div>
-                                        </div>
-                                        <div className="control-group" style={{ opacity: isDR ? 1 : 0.4 }}>
-                                            <span className="control-label">YOLO (病灶偵測)</span>
-                                            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flex: 1 }}>
-                                                <label className="toggle-switch">
-                                                    <input type="checkbox" checked={showYolo && isDR} onChange={(e) => setShowYolo(e.target.checked)} disabled={!isDR} />
-                                                    <span className="slider"></span>
-                                                </label>
-                                                <input type="range" min="0" max="1" step="0.1" value={yoloOpacity} onChange={(e) => setYoloOpacity(parseFloat(e.target.value))} disabled={!isDR} />
-                                            </div>
-                                        </div>
-                                    </>
-                                ) : (
-                                    <>
-                                        <div className="control-group">
-                                            <span className="control-label">AI Analysis (分析標註)</span>
-                                            <label className="toggle-switch">
-                                                <input type="checkbox" checked={showAnalysis} onChange={(e) => setShowAnalysis(e.target.checked)} />
-                                                <span className="slider"></span>
-                                            </label>
-                                        </div>
-                                        <div className="control-group">
-                                            <span className="control-label">Segmentation (層次分割)</span>
-                                            <label className="toggle-switch">
-                                                <input type="checkbox" checked={showSegmentation} onChange={(e) => setShowSegmentation(e.target.checked)} />
-                                                <span className="slider"></span>
-                                            </label>
-                                        </div>
-                                    </>
-                                )}
-                            </div>
-                        </div>
-
-                        {/* Column 2: Clinical Results */}
-                        <div className="card clinical-card">
-                            <span className="item-label">Diagnosis Results 診斷結果</span>
-                            <div className="clinical-item">
-                                <span className="item-label">Primary Disease 診察疾病</span>
-                                <div className="item-value" style={{ color: topHighRisk ? '#e67e22' : (topLowRisk ? '#27ae60' : (analysis ? '#2c3e50' : '#7f8c8d')) }}>
-                                    {analysis ? (primaryResult?.name || "無顯著病徵") : "N/A"}
-                                </div>
-                            </div>
-
-                            <div className="clinical-item">
-                                <span className="item-label">Risk Level 風險等級</span>
-                                {analysis?.risk_level ? (
-                                    <div className={`risk-level ${analysis.risk_level.toLowerCase()}`}>
-                                        {analysis.risk_level.charAt(0).toUpperCase() + analysis.risk_level.slice(1)}
-                                    </div>
-                                ) : (
-                                    <div className={`risk-level ${topHighRisk ? 'high' : (topLowRisk ? 'low' : (analysis ? 'normal' : 'na'))}`}>
-                                        {analysis ? (topHighRisk ? 'High' : (topLowRisk ? 'Low' : 'Normal')) : 'N/A'}
-                                    </div>
-                                )}
-                            </div>
-
-                            {isPractitioner && (
-                                <div className="clinical-item">
-                                    <span className="item-label">Confidence 信心度 (醫專用)</span>
-                                    <div className="item-value">
-                                        {(() => {
-                                            if (primaryResult?.prob) return `${(primaryResult.prob * 100).toFixed(1)}%`;
-                                            if (analysis?.all_probs) {
-                                                const probs = Array.isArray(analysis.all_probs) ? analysis.all_probs : Object.values(analysis.all_probs);
-                                                if (probs.length > 0) return `${((1 - Math.max(...probs)) * 100).toFixed(1)}%`;
-                                            }
-                                            return 'N/A';
-                                        })()}
-                                    </div>
-                                </div>
-                            )}
-
-                            <div className="clinical-item">
-                                <span className="item-label">IMDRF Status (臨床狀態)</span>
-                                <div className={`status-badge ${(analysis?.status || 'Not Analyzable').toLowerCase().replace(/\s+/g, '-')}`}>
-                                    {analysis?.status || 'Pending AI'}
-                                </div>
-                            </div>
-
-                            {(analysis?.high_risk?.[0]?.prob < 0.7) && analysis && (
-                                <div className="system-alert">
-                                    🛡️ <strong>系統提示：</strong> 此結果信心度較低或發現病前兆，建議醫生進行人工複查 (Human-in-the-loop)。
-                                </div>
-                            )}
-
-                            <div className="diagnosis-text" style={{ padding: '0', background: 'none', border: 'none' }}>
-                                <span className="item-label">Diagnosis Suggestions</span>
-                                <p style={{ fontSize: '0.9rem', lineHeight: '1.6', marginTop: '5px' }}>
-                                    {analysis?.diagnosis_text || "等待 AI 診斷結果..."}
-                                </p>
-                            </div>
-
-                            {activeTab === 'OCT' && result?.marking && (
-                                <div className="diagnosis-text" style={{ padding: '10px', background: '#ecf0f1', borderRadius: '5px', marginTop: '10px' }}>
-                                    <span className="item-label">Image Marking Info</span>
-                                    <pre style={{ fontSize: '0.8rem', whiteSpace: 'pre-wrap', marginTop: '5px' }}>
-                                        {JSON.stringify(result.marking, null, 2)}
-                                    </pre>
-                                </div>
-                            )}
-                        </div>
-
-                        {/* Column 3: Disease Explanation */}
-                        <div className="card explanation-card">
-                            <span className="item-label">Disease Explanation 疾病詳細資訊</span>
-                            {diseaseInfo ? (
-                                <div className="disease-info-content">
-                                    <h2 className="disease-name">{diseaseInfo.name}</h2>
-                                    <div className="disease-section">
-                                        <h4>疾病說明</h4>
-                                        <p>{diseaseInfo.description || "暫無說明"}</p>
-                                    </div>
-                                    <div className="disease-section">
-                                        <h4>常見症狀</h4>
-                                        <ul className="symptom-list">
-                                            {diseaseInfo.symptoms && diseaseInfo.symptoms.length > 0 ? (
-                                                diseaseInfo.symptoms.map((s, idx) => (
-                                                    <li key={idx}>{s}</li>
-                                                ))
-                                            ) : (
-                                                <li>暫無症狀資訊</li>
-                                            )}
-                                        </ul>
-                                    </div>
-                                    <p className="ai-note">* 此資訊僅供參考，請以醫師診斷為準</p>
-                                </div>
-                            ) : diseaseError ? (
-                                <div className="placeholder-text error-text">
-                                    <p>⚠️ {diseaseError}</p>
-                                    <button onClick={() => {
-                                        const cfpData = selectedRecord?.images?.find(img => img.modality === 'CFP');
-                                        const primaryResult = cfpData?.result?.analysis?.high_risk?.[0] || cfpData?.result?.analysis?.low_risk?.[0];
-                                        fetchDiseaseInfo(primaryResult?.name);
-                                    }} className="primary-btn" style={{ marginTop: '10px', fontSize: '0.8rem' }}>重試</button>
-                                </div>
-                            ) : (
-                                <div className="placeholder-text">
-                                    <p>載入疾病資訊中...</p>
-                                </div>
-                            )}
-                        </div>
+                    <div className="tabs-container">
+                        <button className={`tab-btn ${activeTab === 'CFP' ? 'active' : ''}`} onClick={() => setActiveTab('CFP')}>CFP (彩色眼底圖)</button>
+                        <button className={`tab-btn ${activeTab === 'OCT' ? 'active' : ''}`} onClick={() => setActiveTab('OCT')}>OCT (斷層掃描)</button>
                     </div>
+
+                    {result && analysis ? (
+                        <div className="diagnostic-container">
+                            {/* Column 1: Viewer & Upload */}
+                            <div className="column-left">
+                                <div className="card image-viewer-card">
+                                    <span className="item-label">Diagnostic Image Viewer 診斷圖像</span>
+
+                                    <div style={{ display: 'flex', gap: '10px', marginBottom: '10px' }}>
+                                        <button className="primary-btn" style={{ flex: 1, padding: '8px', background: !sideBySide ? '#34495e' : '#95a5a6' }} onClick={() => setSideBySide(false)}>Overlay</button>
+                                        <button className="primary-btn" style={{ flex: 1, padding: '8px', background: sideBySide ? '#34495e' : '#95a5a6' }} onClick={() => setSideBySide(true)}>Side-By-Side</button>
+                                    </div>
+
+                                    <div className="main-image-wrapper">
+                                        {activeData ? (
+                                            <>
+                                                <img
+                                                    src={activeData?.image_url || result?.images?.original}
+                                                    alt="Base"
+                                                    className="base-image"
+                                                />
+                                                {activeTab === 'CFP' && !sideBySide && showCam && result?.images?.cam_raw_url && (
+                                                    <img src={result.images.cam_raw_url} alt="Heatmap" className="overlay-image" style={{ opacity: camOpacity }} />
+                                                )}
+                                                {activeTab === 'CFP' && !sideBySide && showYolo && isDR && result?.images?.yolo_url && (
+                                                    <img src={result.images.yolo_url} alt="Detection" className="overlay-image" style={{ opacity: yoloOpacity }} />
+                                                )}
+                                                {activeTab === 'OCT' && !sideBySide && showSegmentation && result?.images?.segmentation_url && (
+                                                    <img src={result.images.segmentation_url} alt="Segmentation" className="overlay-image" style={{ opacity: 1.0 }} />
+                                                )}
+                                                {activeTab === 'OCT' && !sideBySide && showAnalysis && result?.images?.analysis_url && (
+                                                    <img src={result.images.analysis_url} alt="Analysis" className="overlay-image" />
+                                                )}
+                                            </>
+                                        ) : <div style={{ color: '#ccc', textAlign: 'center', padding: '60px' }}>尚未上傳影像</div>}
+                                    </div>
+
+                                    {sideBySide && (result?.images?.cam_raw_url || (activeTab === 'OCT' && result?.images?.segmentation_url)) && (
+                                        <div className="main-image-wrapper" style={{ marginTop: '10px' }}>
+                                            <img src={activeTab === 'CFP' ? result.images.cam_raw_url : result.images.segmentation_url} alt="Viewer View" className="base-image" />
+                                        </div>
+                                    )}
+
+                                    {activeTab === 'CFP' ? (
+                                        <>
+                                            <div className="control-group">
+                                                <span className="control-label">Grad-CAM (熱圖)</span>
+                                                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flex: 1 }}>
+                                                    <label className="toggle-switch">
+                                                        <input type="checkbox" checked={showCam} onChange={(e) => setShowCam(e.target.checked)} />
+                                                        <span className="slider"></span>
+                                                    </label>
+                                                    <input type="range" min="0" max="1" step="0.1" value={camOpacity} onChange={(e) => setCamOpacity(parseFloat(e.target.value))} />
+                                                </div>
+                                            </div>
+                                            <div className="control-group" style={{ opacity: isDR ? 1 : 0.4 }}>
+                                                <span className="control-label">YOLO (病灶偵測)</span>
+                                                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flex: 1 }}>
+                                                    <label className="toggle-switch">
+                                                        <input type="checkbox" checked={showYolo && isDR} onChange={(e) => setShowYolo(e.target.checked)} disabled={!isDR} />
+                                                        <span className="slider"></span>
+                                                    </label>
+                                                    <input type="range" min="0" max="1" step="0.1" value={yoloOpacity} onChange={(e) => setYoloOpacity(parseFloat(e.target.value))} disabled={!isDR} />
+                                                </div>
+                                            </div>
+                                        </>
+                                    ) : (
+                                        <>
+                                            <div className="control-group">
+                                                <span className="control-label">AI Analysis (分析標註)</span>
+                                                <label className="toggle-switch">
+                                                    <input type="checkbox" checked={showAnalysis} onChange={(e) => setShowAnalysis(e.target.checked)} />
+                                                    <span className="slider"></span>
+                                                </label>
+                                            </div>
+                                            <div className="control-group">
+                                                <span className="control-label">Segmentation (層次分割)</span>
+                                                <label className="toggle-switch">
+                                                    <input type="checkbox" checked={showSegmentation} onChange={(e) => setShowSegmentation(e.target.checked)} />
+                                                    <span className="slider"></span>
+                                                </label>
+                                            </div>
+                                        </>
+                                    )}
+                                </div>
+                            </div>
+
+                            {/* Column 2: Clinical Results */}
+                            <div className="card clinical-card">
+                                <span className="item-label">Diagnosis Results 診斷結果</span>
+                                <div className="clinical-item">
+                                    <span className="item-label">Primary Disease 診察疾病</span>
+                                    <div className="item-value" style={{ color: topHighRisk ? '#e67e22' : (topLowRisk ? '#27ae60' : (analysis ? '#2c3e50' : '#7f8c8d')) }}>
+                                        {analysis ? (primaryResult?.name || "無顯著病徵") : "N/A"}
+                                    </div>
+                                </div>
+
+                                <div className="clinical-item">
+                                    <span className="item-label">Risk Level 風險等級</span>
+                                    {analysis?.risk_level ? (
+                                        <div className={`risk-level ${analysis.risk_level.toLowerCase()}`}>
+                                            {analysis.risk_level.charAt(0).toUpperCase() + analysis.risk_level.slice(1)}
+                                        </div>
+                                    ) : (
+                                        <div className={`risk-level ${topHighRisk ? 'high' : (topLowRisk ? 'low' : (analysis ? 'normal' : 'na'))}`}>
+                                            {analysis ? (topHighRisk ? 'High' : (topLowRisk ? 'Low' : 'Normal')) : 'N/A'}
+                                        </div>
+                                    )}
+                                </div>
+
+                                {isPractitioner && (
+                                    <div className="clinical-item">
+                                        <span className="item-label">Confidence 信心度 (醫專用)</span>
+                                        <div className="item-value">
+                                            {(() => {
+                                                if (primaryResult?.prob) return `${(primaryResult.prob * 100).toFixed(1)}%`;
+                                                if (analysis?.all_probs) {
+                                                    const probs = Array.isArray(analysis.all_probs) ? analysis.all_probs : Object.values(analysis.all_probs);
+                                                    if (probs.length > 0) return `${((1 - Math.max(...probs)) * 100).toFixed(1)}%`;
+                                                }
+                                                return 'N/A';
+                                            })()}
+                                        </div>
+                                    </div>
+                                )}
+
+                                <div className="clinical-item">
+                                    <span className="item-label">IMDRF Status (臨床狀態)</span>
+                                    <div className={`status-badge ${(analysis?.status || 'Not Analyzable').toLowerCase().replace(/\s+/g, '-')}`}>
+                                        {analysis?.status || 'Pending AI'}
+                                    </div>
+                                </div>
+
+                                {(analysis?.high_risk?.[0]?.prob < 0.7) && analysis && (
+                                    <div className="system-alert">
+                                        🛡️ <strong>系統提示：</strong> 此結果信心度較低或發現病前兆，建議醫生進行人工複查 (Human-in-the-loop)。
+                                    </div>
+                                )}
+
+                                <div className="diagnosis-text" style={{ padding: '0', background: 'none', border: 'none' }}>
+                                    <span className="item-label">Diagnosis Suggestions</span>
+                                    <p style={{ fontSize: '0.9rem', lineHeight: '1.6', marginTop: '5px' }}>
+                                        {analysis?.diagnosis_text || "等待 AI 診斷結果..."}
+                                    </p>
+                                </div>
+
+                                {/* {activeTab === 'OCT' && result?.marking && (
+                                    <div className="diagnosis-text" style={{ padding: '10px', background: '#ecf0f1', borderRadius: '5px', marginTop: '10px' }}>
+                                        <span className="item-label">Image Marking Info</span>
+                                        <pre style={{ fontSize: '0.8rem', whiteSpace: 'pre-wrap', marginTop: '5px' }}>
+                                            {JSON.stringify(result.marking, null, 2)}
+                                        </pre>
+                                    </div>
+                                )} */}
+                            </div>
+
+                            {/* Column 3: Disease Explanation */}
+                            <div className="card explanation-card">
+                                <span className="item-label">Disease Explanation 疾病詳細資訊</span>
+                                {diseaseInfo ? (
+                                    <div className="disease-info-content">
+                                        <h2 className="disease-name">{diseaseInfo.name}</h2>
+                                        <div className="disease-section">
+                                            <h4>疾病說明</h4>
+                                            <p>{diseaseInfo.description || "暫無說明"}</p>
+                                        </div>
+                                        <div className="disease-section">
+                                            <h4>常見症狀</h4>
+                                            <ul className="symptom-list">
+                                                {diseaseInfo.symptoms && diseaseInfo.symptoms.length > 0 ? (
+                                                    diseaseInfo.symptoms.map((s, idx) => (
+                                                        <li key={idx}>{s}</li>
+                                                    ))
+                                                ) : (
+                                                    <li>暫無症狀資訊</li>
+                                                )}
+                                            </ul>
+                                        </div>
+                                        <p className="ai-note">* 此資訊僅供參考，請以醫師診斷為準</p>
+                                    </div>
+                                ) : diseaseError ? (
+                                    <div className="placeholder-text error-text">
+                                        <p>⚠️ {diseaseError}</p>
+                                        <button onClick={() => {
+                                            const cfpData = selectedRecord?.images?.find(img => img.modality === 'CFP');
+                                            const primaryResult = cfpData?.result?.analysis?.high_risk?.[0] || cfpData?.result?.analysis?.low_risk?.[0];
+                                            fetchDiseaseInfo(primaryResult?.name);
+                                        }} className="primary-btn" style={{ marginTop: '10px', fontSize: '0.8rem' }}>重試</button>
+                                    </div>
+                                ) : (
+                                    <div className="placeholder-text">
+                                        <p>載入疾病資訊中...</p>
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+                    ) : (
+                        <div className="card" style={{ textAlign: 'center', padding: '100px', color: '#95a5a6', marginTop: '20px' }}>
+                            <p style={{ fontSize: '1.2rem' }}>尚無診斷結果</p>
+                            {/* <p style={{ fontSize: '0.9rem', marginTop: '10px' }}>AI 分析完成後將自動顯示診斷結果</p> */}
+                        </div>
+                    )}
                 </>
             )}
 
