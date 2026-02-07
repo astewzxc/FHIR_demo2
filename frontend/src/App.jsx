@@ -41,6 +41,7 @@ function App() {
     const [cfpFile, setCfpFile] = useState(null);
     const [cfpStatus, setCfpStatus] = useState("");
     const [isUploading, setIsUploading] = useState(false);
+    const [isFetchingDetail, setIsFetchingDetail] = useState(false);
 
     const fetchLatestRecord = async (patientId) => {
         try {
@@ -134,6 +135,25 @@ function App() {
             }
         } catch (err) {
             console.error("Error fetching history:", err);
+        }
+    };
+
+    const fetchRecordDetail = async (requestId) => {
+        try {
+            setIsFetchingDetail(true);
+            const response = await fetch(`/api/requests/detail/${requestId}`);
+            if (response.ok) {
+                const data = await response.json();
+                setSelectedRecord(data);
+                setShowHistoryModal(false);
+            } else {
+                alert("無法讀取紀錄詳情 (Failed to fetch details)");
+            }
+        } catch (err) {
+            console.error("Error fetching record detail:", err);
+            alert("讀取詳情時發生錯誤 (Error fetching details)");
+        } finally {
+            setIsFetchingDetail(false);
         }
     };
 
@@ -589,10 +609,33 @@ function App() {
 
             {showHistoryModal && (
                 <div className="modal-overlay" onClick={() => {
-                    setShowHistoryModal(false);
-                    setShowAllHistory(false);
+                    if (!isFetchingDetail) {
+                        setShowHistoryModal(false);
+                        setShowAllHistory(false);
+                    }
                 }}>
                     <div className="modal-content" style={{ maxWidth: '600px', width: '90%', position: 'relative' }} onClick={(e) => e.stopPropagation()}>
+
+                        {isFetchingDetail && (
+                            <div className="modal-loading-overlay" style={{
+                                position: 'absolute',
+                                top: 0,
+                                left: 0,
+                                right: 0,
+                                bottom: 0,
+                                background: 'rgba(255, 255, 255, 0.7)',
+                                display: 'flex',
+                                flexDirection: 'column',
+                                justifyContent: 'center',
+                                alignItems: 'center',
+                                zIndex: 10,
+                                borderRadius: '20px'
+                            }}>
+                                <span className="btn-spinner" style={{ width: '40px', height: '40px', borderTopColor: '#3498db', borderLeftColor: '#3498db' }}></span>
+                                <p style={{ marginTop: '15px', color: '#3498db', fontWeight: '600' }}>讀取紀錄中...</p>
+                            </div>
+                        )}
+
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
                             <h2 style={{ margin: 0 }}>歷史診斷紀錄</h2>
                             <button
@@ -709,10 +752,12 @@ function App() {
                                     return (
                                         <>
                                             {filtered.map(req => (
-                                                <button key={req.request_id} className="history-item-btn" onClick={() => {
-                                                    setSelectedRecord(req);
-                                                    setShowHistoryModal(false);
-                                                }}>
+                                                <button
+                                                    key={req.request_id}
+                                                    className="history-item-btn"
+                                                    onClick={() => fetchRecordDetail(req.request_id)}
+                                                    disabled={isFetchingDetail}
+                                                >
                                                     <div className="history-item-top">
                                                         <span className="history-id">診斷紀錄 ID: {req.request_id}</span>
                                                         <span className="history-lateral">{req.eye_lateral}</span>

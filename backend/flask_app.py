@@ -287,7 +287,6 @@ def get_patient_history(patient_id):
     if start_date:
         query = query.filter(InferenceRequest.created_at >= start_date)
     if end_date:
-        # Append 23:59:59 to include the entire end date day
         query = query.filter(InferenceRequest.created_at <= f"{end_date} 23:59:59")
         
     query = query.order_by(InferenceRequest.created_at.desc())
@@ -299,31 +298,44 @@ def get_patient_history(patient_id):
     
     history_data = []
     for req in requests_records:
-        images_data = []
-        # Sort images by latest ID first
-        sorted_images = sorted(req.images, key=lambda x: x.id, reverse=True)
-        for img in sorted_images:
-            res = img.inference_result
-            # Revert to Signed URL for frontend display to fix permission issues
-            signed_url = generate_signed_url(img.image_path)
-            images_data.append({
-                "id": img.id,
-                "modality": img.modality.value,
-                "image_path": img.image_path, # This is the blob name
-                "image_url": signed_url,
-                "result": format_gcs_to_http(res.result_json) if res else None,
-                "status": res.status.value if res else None
-            })
-        
+        # Optimization: Only return metadata for the list view
         history_data.append({
             "request_id": req.id,
             "patient_id": req.patient_id,
             "eye_lateral": req.eye_lateral.value,
-            "created_at": req.created_at.isoformat(),
-            "images": images_data
+            "created_at": req.created_at.isoformat()
         })
     
     return jsonify(history_data)
+
+@app.get("/api/requests/detail/<request_id>")
+def get_request_detail(request_id):
+    req = InferenceRequest.query.get(request_id)
+    if not req:
+        return jsonify({"message": "Record not found"}), 404
+        
+    images_data = []
+    # Sort images by latest ID first
+    sorted_images = sorted(req.images, key=lambda x: x.id, reverse=True)
+    for img in sorted_images:
+        res = img.inference_result
+        signed_url = generate_signed_url(img.image_path)
+        images_data.append({
+            "id": img.id,
+            "modality": img.modality.value,
+            "image_path": img.image_path,
+            "image_url": signed_url,
+            "result": format_gcs_to_http(res.result_json) if res else None,
+            "status": res.status.value if res else None
+        })
+        
+    return jsonify({
+        "request_id": req.id,
+        "patient_id": req.patient_id,
+        "eye_lateral": req.eye_lateral.value,
+        "created_at": req.created_at.isoformat(),
+        "images": images_data
+    })
 
 @app.get("/api/disease-info")
 def get_disease_info():
