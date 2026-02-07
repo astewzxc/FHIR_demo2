@@ -373,9 +373,9 @@ function App() {
                                     ) : <div style={{ color: '#ccc', textAlign: 'center', padding: '60px' }}>尚未上傳影像</div>}
                                 </div>
 
-                                {sideBySide && (result?.images?.cam_raw_url || result?.images?.heatmap_url) && (
+                                {sideBySide && (result?.images?.cam_raw_url || (activeTab === 'OCT' && result?.images?.segmentation_url)) && (
                                     <div className="main-image-wrapper" style={{ marginTop: '10px' }}>
-                                        <img src={activeTab === 'CFP' ? result.images.cam_raw_url : result.images.heatmap_url} alt="Heatmap View" className="base-image" />
+                                        <img src={activeTab === 'CFP' ? result.images.cam_raw_url : result.images.segmentation_url} alt="Viewer View" className="base-image" />
                                     </div>
                                 )}
 
@@ -430,7 +430,7 @@ function App() {
                                 </div>
                             )}
 
-                            
+
                         </div>
 
                         {/* Column 2: Clinical Results */}
@@ -519,12 +519,6 @@ function App() {
                                         <div className="thumbnail-item">
                                             <span className="item-label">Analysis</span>
                                             <img src={result.images.analysis_url} alt="Analysis" />
-                                        </div>
-                                    )}
-                                    {activeTab === 'OCT' && result?.images?.heatmap_url && (
-                                        <div className="thumbnail-item">
-                                            <span className="item-label">Heatmap</span>
-                                            <img src={result.images.heatmap_url} alt="Heatmap" />
                                         </div>
                                     )}
                                     {activeTab === 'OCT' && result?.images?.segmentation_url && (
