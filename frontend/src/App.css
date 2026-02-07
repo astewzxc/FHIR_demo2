@@ -1,10 +1,12 @@
 #root {
-  max-width: 1440px;
-  margin: 0 auto;
-  padding: 1rem;
+  width: 100%;
+  max-width: 100%;
+  margin: 0;
+  padding: 1rem 0.75rem;
   text-align: center;
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   color: #2c3e50;
+  box-sizing: border-box;
 }
 
 .card {
@@ -33,12 +35,25 @@
 }
 
 .info-section .card {
-  flex: none;
-  /* Don't grow to fill space */
+  flex: 1;
   padding: 1rem 1.5rem;
+  min-width: 200px;
+  /* Ensure cards don't get too small */
+}
+
+.patient-details {
+  flex: 2 !important;
+  /* Make patient info wider */
+}
+
+.record-details {
+  flex: 1 !important;
+  /* Diagnostic record stays more compact */
 }
 
 .role-card {
+  flex: 0 0 auto !important;
+  /* Role card stays compact */
   min-width: 250px;
 }
 
@@ -189,6 +204,7 @@
   margin-bottom: 5px;
   text-transform: uppercase;
   letter-spacing: 0.5px;
+  white-space: nowrap;
 }
 
 .item-value {
@@ -420,20 +436,20 @@
 
 .record-details {
   background: #f0f4f8;
-  padding: 15px;
+  padding: 1rem 1.5rem;
   border-radius: 12px;
-  margin-bottom: 24px;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
 }
 
 .lateral-badge {
   background: #34495e;
   color: white;
-  padding: 4px 12px;
+  padding: 6px 14px;
   border-radius: 20px;
   font-weight: 700;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 /* Sliders */

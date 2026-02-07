@@ -43,6 +43,18 @@ function App() {
     const [isUploading, setIsUploading] = useState(false);
     const [isFetchingDetail, setIsFetchingDetail] = useState(false);
 
+    const calculateAge = (birthDate) => {
+        if (!birthDate) return "N/A";
+        const today = new Date();
+        const birth = new Date(birthDate);
+        let age = today.getFullYear() - birth.getFullYear();
+        const m = today.getMonth() - birth.getMonth();
+        if (m < 0 || (m === 0 && today.getDate() < birth.getDate())) {
+            age--;
+        }
+        return `${age}歲`;
+    };
+
     const fetchLatestRecord = async (patientId) => {
         try {
             const response = await fetch(`/api/requests/latest/${patientId}`);
@@ -316,7 +328,7 @@ function App() {
                     <button onClick={() => fetchHistory(3)} className="history-btn">歷史紀錄</button>
                     {isPractitioner && (
                         <div className="diagnosis-action-group">
-                            <button onClick={handleCreateRecord} className="new-record-btn">新增診療</button>
+                            <button onClick={handleCreateRecord} className="new-record-btn">新增診斷</button>
                             <select
                                 value={selectedLateral}
                                 onChange={(e) => setSelectedLateral(e.target.value)}
@@ -332,7 +344,7 @@ function App() {
 
             <section className="info-section">
                 <div className="card role-card">
-                    <span className="item-label">User Role</span>
+                    <span className="item-label">User Role 使用者</span>
                     {practitioner ? (
                         <div className="role-container">
                             <span className="user-name">
@@ -345,28 +357,39 @@ function App() {
                         </div>
                     ) : <p>Unknown User</p>}
                 </div>
-                <div className="card">
-                    <span className="item-label">Patient Info</span>
+                <div className="card patient-details">
+                    <span className="item-label">Patient Info 病患資訊</span>
                     {patient ? (
-                        <div style={{ display: 'flex', gap: '30px' }}>
-                            <p><strong>ID:</strong> {patient.id}</p>
-                            <p><strong>Name:</strong> {patient.name?.[0]?.text || `${patient.name?.[0]?.given?.join(" ")} ${patient.name?.[0]?.family}`}</p>
-                            <p><strong>Gender:</strong> {patient.gender}</p>
-                            <p><strong>Birth Date:</strong> {patient.birthDate}</p>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                            <div style={{ fontSize: '1.1rem' }}>
+                                <strong>ID:</strong> {patient.id}
+                            </div>
+                            <div style={{ display: 'flex', gap: '30px', color: '#555' }}>
+                                <p style={{ margin: 0 }}><strong>姓名:</strong> {patient.name?.[0]?.text || `${patient.name?.[0]?.given?.join(" ")} ${patient.name?.[0]?.family}`}</p>
+                                <p style={{ margin: 0 }}><strong>性別:</strong> {patient.gender}</p>
+                                <p style={{ margin: 0 }}><strong>生日:</strong> {patient.birthDate} ({calculateAge(patient.birthDate)})</p>
+                            </div>
                         </div>
                     ) : <p>Loading Patient Data...</p>}
                 </div>
+                {selectedRecord && (
+                    <div className="card record-details">
+                        <span className="item-label">Diagnostic Record 診斷紀錄</span>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '5px' }}>
+                            <div style={{ display: 'flex', gap: '15px', alignItems: 'center', justifyContent: 'space-between' }}>
+                                <div style={{ fontSize: '1.1rem', whiteSpace: 'nowrap' }}>
+                                    <strong>ID:</strong> {selectedRecord.request_id}
+                                </div>
+                                <span className="lateral-badge">{selectedRecord.eye_lateral === 'Left' ? '左眼 L' : '右眼 R'}</span>
+                            </div>
+                            <div style={{ color: '#555', fontSize: '0.9rem' }}>
+                                {new Date(selectedRecord.created_at).toLocaleString()}
+                            </div>
+                        </div>
+                    </div>
+                )}
             </section>
 
-            {selectedRecord && (
-                <div className="record-details">
-                    <div>
-                        <h3>診斷紀錄 ID: {selectedRecord.request_id}</h3>
-                        <p style={{ fontSize: '0.85rem', color: '#666' }}>時間: {new Date(selectedRecord.created_at).toLocaleString()}</p>
-                    </div>
-                    <span className="lateral-badge">{selectedRecord.eye_lateral === 'Left' ? '左眼 L' : '右眼 R'}</span>
-                </div>
-            )}
 
             {selectedRecord && (
                 <>
@@ -603,7 +626,7 @@ function App() {
             {!selectedRecord && (
                 <div className="card" style={{ textAlign: 'center', padding: '100px', color: '#95a5a6' }}>
                     <h2 style={{ fontSize: '2rem', marginBottom: '10px' }}>無診斷紀錄</h2>
-                    {isPractitioner && <p>請點擊右上方「新增診療」</p>}
+                    {isPractitioner && <p>請點擊右上方「新增診斷」</p>}
                 </div>
             )}
 
