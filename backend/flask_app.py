@@ -279,7 +279,18 @@ def get_latest_request(patient_id):
 @app.get("/api/requests/history/<patient_id>")
 def get_patient_history(patient_id):
     limit = request.args.get('limit', type=int)
-    query = InferenceRequest.query.filter_by(patient_id=patient_id).order_by(InferenceRequest.created_at.desc())
+    start_date = request.args.get('start_date') # Expected format: YYYY-MM-DD
+    end_date = request.args.get('end_date')     # Expected format: YYYY-MM-DD
+    
+    query = InferenceRequest.query.filter_by(patient_id=patient_id)
+    
+    if start_date:
+        query = query.filter(InferenceRequest.created_at >= start_date)
+    if end_date:
+        # Append 23:59:59 to include the entire end date day
+        query = query.filter(InferenceRequest.created_at <= f"{end_date} 23:59:59")
+        
+    query = query.order_by(InferenceRequest.created_at.desc())
     
     if limit:
         requests_records = query.limit(limit).all()

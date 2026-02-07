@@ -17,6 +17,8 @@ function App() {
     const [historyFilterEye, setHistoryFilterEye] = useState("All");
     const [historySortOrder, setHistorySortOrder] = useState("desc"); // desc: newest first, asc: oldest first
     const [showAllHistory, setShowAllHistory] = useState(false);
+    const [historyFilterStartDate, setHistoryFilterStartDate] = useState("");
+    const [historyFilterEndDate, setHistoryFilterEndDate] = useState("");
 
     // UI States
     const [activeTab, setActiveTab] = useState('CFP');
@@ -116,7 +118,14 @@ function App() {
     const fetchHistory = async (limit = null) => {
         if (!patient?.id) return;
         try {
-            const url = `/api/requests/history/${patient.id}${limit ? `?limit=${limit}` : ''}`;
+            let url = `/api/requests/history/${patient.id}?`;
+            const params = new URLSearchParams();
+            if (limit) params.append('limit', limit);
+            if (historyFilterStartDate) params.append('start_date', historyFilterStartDate);
+            if (historyFilterEndDate) params.append('end_date', historyFilterEndDate);
+
+            url += params.toString();
+
             const response = await fetch(url);
             if (response.ok) {
                 const data = await response.json();
@@ -579,9 +588,24 @@ function App() {
             )}
 
             {showHistoryModal && (
-                <div className="modal-overlay">
-                    <div className="modal-content" style={{ maxWidth: '600px', width: '90%' }}>
-                        <h2>歷史診斷紀錄</h2>
+                <div className="modal-overlay" onClick={() => {
+                    setShowHistoryModal(false);
+                    setShowAllHistory(false);
+                }}>
+                    <div className="modal-content" style={{ maxWidth: '600px', width: '90%', position: 'relative' }} onClick={(e) => e.stopPropagation()}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
+                            <h2 style={{ margin: 0 }}>歷史診斷紀錄</h2>
+                            <button
+                                className="modal-close-btn"
+                                onClick={() => {
+                                    setShowHistoryModal(false);
+                                    setShowAllHistory(false);
+                                }}
+                                title="關閉"
+                            >
+                                &times;
+                            </button>
+                        </div>
 
                         <div className="history-filters" style={{ display: 'flex', gap: '15px', marginBottom: '20px', flexWrap: 'wrap', background: '#f8f9fa', padding: '15px', borderRadius: '8px' }}>
                             <div className="filter-group" style={{ flex: 1, minWidth: '150px' }}>
@@ -608,6 +632,53 @@ function App() {
                                     <option value="desc">由新到舊 (Newest)</option>
                                     <option value="asc">由舊到新 (Oldest)</option>
                                 </select>
+                            </div>
+                            <div className="filter-group" style={{ flex: '2', minWidth: '300px', display: 'flex', gap: '10px', alignItems: 'flex-end' }}>
+                                <div style={{ flex: 1 }}>
+                                    <label style={{ display: 'block', marginBottom: '5px', fontSize: '0.8rem', color: '#666' }}>開始日期</label>
+                                    <input
+                                        type="date"
+                                        value={historyFilterStartDate}
+                                        onChange={(e) => setHistoryFilterStartDate(e.target.value)}
+                                        className="lateral-select-compact"
+                                        style={{ width: '100%', padding: '6px' }}
+                                    />
+                                </div>
+                                <div style={{ flex: 1 }}>
+                                    <label style={{ display: 'block', marginBottom: '5px', fontSize: '0.8rem', color: '#666' }}>結束日期</label>
+                                    <input
+                                        type="date"
+                                        value={historyFilterEndDate}
+                                        onChange={(e) => setHistoryFilterEndDate(e.target.value)}
+                                        className="lateral-select-compact"
+                                        style={{ width: '100%', padding: '6px' }}
+                                    />
+                                </div>
+                                <div style={{ display: 'flex', gap: '5px' }}>
+                                    <button
+                                        className="primary-btn"
+                                        style={{ padding: '8px 15px', fontSize: '0.9rem' }}
+                                        onClick={() => {
+                                            setShowAllHistory(true);
+                                            fetchHistory();
+                                        }}
+                                    >
+                                        搜尋
+                                    </button>
+                                    <button
+                                        className="secondary-btn"
+                                        style={{ padding: '8px 10px', fontSize: '0.9rem', background: '#eee', border: '1px solid #ccc' }}
+                                        onClick={() => {
+                                            setHistoryFilterStartDate("");
+                                            setHistoryFilterEndDate("");
+                                            // Optionally immediately refetch top 3
+                                            // setTimeout(() => fetchHistory(3), 0);
+                                        }}
+                                        title="清除日期"
+                                    >
+                                        重置
+                                    </button>
+                                </div>
                             </div>
                         </div>
 
