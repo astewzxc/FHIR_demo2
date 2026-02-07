@@ -14,6 +14,9 @@ function App() {
     const [showHistoryModal, setShowHistoryModal] = useState(false);
     const [isPractitioner, setIsPractitioner] = useState(false);
     const [selectedLateral, setSelectedLateral] = useState("Left");
+    const [historyFilterEye, setHistoryFilterEye] = useState("All");
+    const [historySortOrder, setHistorySortOrder] = useState("desc"); // desc: newest first, asc: oldest first
+    const [showAllHistory, setShowAllHistory] = useState(false);
 
     // UI States
     const [activeTab, setActiveTab] = useState('CFP');
@@ -110,10 +113,11 @@ function App() {
         }
     }, [selectedRecord, activeTab]);
 
-    const fetchHistory = async () => {
+    const fetchHistory = async (limit = null) => {
         if (!patient?.id) return;
         try {
-            const response = await fetch(`/api/requests/history/${patient.id}`);
+            const url = `/api/requests/history/${patient.id}${limit ? `?limit=${limit}` : ''}`;
+            const response = await fetch(url);
             if (response.ok) {
                 const data = await response.json();
                 setHistory(data);
@@ -280,7 +284,7 @@ function App() {
                     <p style={{ color: '#666', fontSize: '0.9rem' }}>SMART on FHIR Integrated Platform</p>
                 </div>
                 <div className="header-buttons">
-                    <button onClick={fetchHistory} className="history-btn">歷史紀錄</button>
+                    <button onClick={() => fetchHistory(3)} className="history-btn">歷史紀錄</button>
                     {isPractitioner && (
                         <div className="diagnosis-action-group">
                             <button onClick={handleCreateRecord} className="new-record-btn">新增診療</button>
@@ -576,25 +580,104 @@ function App() {
 
             {showHistoryModal && (
                 <div className="modal-overlay">
-                    <div className="modal-content">
+                    <div className="modal-content" style={{ maxWidth: '600px', width: '90%' }}>
                         <h2>歷史診斷紀錄</h2>
-                        <div className="history-list">
-                            {history.length > 0 ? history.map(req => (
-                                <button key={req.request_id} className="history-item-btn" onClick={() => {
-                                    setSelectedRecord(req);
-                                    setShowHistoryModal(false);
-                                }}>
-                                    <div className="history-item-top">
-                                        <span className="history-id">診斷紀錄 ID: {req.request_id}</span>
-                                        <span className="history-lateral">{req.eye_lateral}</span>
-                                    </div>
-                                    <div className="history-date">
-                                        📅 {new Date(req.created_at).toLocaleString()}
-                                    </div>
-                                </button>
-                            )) : <p>無歷史紀錄</p>}
+
+                        <div className="history-filters" style={{ display: 'flex', gap: '15px', marginBottom: '20px', flexWrap: 'wrap', background: '#f8f9fa', padding: '15px', borderRadius: '8px' }}>
+                            <div className="filter-group" style={{ flex: 1, minWidth: '150px' }}>
+                                <label style={{ display: 'block', marginBottom: '5px', fontSize: '0.8rem', color: '#666' }}>查詢眼別 (Eye)</label>
+                                <select
+                                    value={historyFilterEye}
+                                    onChange={(e) => setHistoryFilterEye(e.target.value)}
+                                    className="lateral-select-compact"
+                                    style={{ width: '100%', padding: '8px' }}
+                                >
+                                    <option value="All">全部 (All)</option>
+                                    <option value="Left">左眼 (Left)</option>
+                                    <option value="Right">右眼 (Right)</option>
+                                </select>
+                            </div>
+                            <div className="filter-group" style={{ flex: 1, minWidth: '150px' }}>
+                                <label style={{ display: 'block', marginBottom: '5px', fontSize: '0.8rem', color: '#666' }}>時間排序 (Time)</label>
+                                <select
+                                    value={historySortOrder}
+                                    onChange={(e) => setHistorySortOrder(e.target.value)}
+                                    className="lateral-select-compact"
+                                    style={{ width: '100%', padding: '8px' }}
+                                >
+                                    <option value="desc">由新到舊 (Newest)</option>
+                                    <option value="asc">由舊到新 (Oldest)</option>
+                                </select>
+                            </div>
                         </div>
-                        <button className="primary-btn" style={{ width: '100%', marginTop: '20px' }} onClick={() => setShowHistoryModal(false)}>關閉視窗</button>
+
+                        <div className="history-list">
+                            {(() => {
+                                let filtered = [...history];
+
+                                // Apply Eye Filter
+                                if (historyFilterEye !== "All") {
+                                    filtered = filtered.filter(item => item.eye_lateral === historyFilterEye);
+                                }
+
+                                // Apply Time Sort
+                                filtered.sort((a, b) => {
+                                    const dateA = new Date(a.created_at);
+                                    const dateB = new Date(b.created_at);
+                                    return historySortOrder === 'desc' ? dateB - dateA : dateA - dateB;
+                                });
+
+                                const totalCount = filtered.length;
+
+                                // Apply Limit unless Show All is active
+                                if (!showAllHistory) {
+                                    filtered = filtered.slice(0, 3);
+                                }
+
+                                if (filtered.length > 0) {
+                                    return (
+                                        <>
+                                            {filtered.map(req => (
+                                                <button key={req.request_id} className="history-item-btn" onClick={() => {
+                                                    setSelectedRecord(req);
+                                                    setShowHistoryModal(false);
+                                                }}>
+                                                    <div className="history-item-top">
+                                                        <span className="history-id">診斷紀錄 ID: {req.request_id}</span>
+                                                        <span className="history-lateral">{req.eye_lateral}</span>
+                                                    </div>
+                                                    <div className="history-date">
+                                                        📅 {new Date(req.created_at).toLocaleString()}
+                                                    </div>
+                                                </button>
+                                            ))}
+
+                                            {!showAllHistory && (history.length >= 3) && (
+                                                <button
+                                                    className="secondary-btn"
+                                                    style={{ width: '100%', marginTop: '10px', padding: '10px', background: '#ecf0f1', border: '1px solid #bdc3c7', color: '#2c3e50', borderRadius: '5px' }}
+                                                    onClick={() => {
+                                                        setShowAllHistory(true);
+                                                        fetchHistory(); // Fetch all
+                                                    }}
+                                                >
+                                                    顯示更多...
+                                                </button>
+                                            )}
+                                        </>
+                                    );
+                                } else {
+                                    return <p style={{ textAlign: 'center', padding: '20px', color: '#95a5a6' }}>無相符歷史紀錄</p>;
+                                }
+                            })()}
+                        </div>
+
+                        <div style={{ display: 'flex', gap: '10px', marginTop: '20px' }}>
+                            <button className="primary-btn" style={{ flex: 1 }} onClick={() => {
+                                setShowHistoryModal(false);
+                                setShowAllHistory(false); // Reset on close
+                            }}>關閉視窗</button>
+                        </div>
                     </div>
                 </div>
             )}

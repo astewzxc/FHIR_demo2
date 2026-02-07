@@ -278,7 +278,13 @@ def get_latest_request(patient_id):
 
 @app.get("/api/requests/history/<patient_id>")
 def get_patient_history(patient_id):
-    requests_records = InferenceRequest.query.filter_by(patient_id=patient_id).order_by(InferenceRequest.created_at.desc()).all()
+    limit = request.args.get('limit', type=int)
+    query = InferenceRequest.query.filter_by(patient_id=patient_id).order_by(InferenceRequest.created_at.desc())
+    
+    if limit:
+        requests_records = query.limit(limit).all()
+    else:
+        requests_records = query.all()
     
     history_data = []
     for req in requests_records:
