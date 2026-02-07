@@ -377,7 +377,7 @@ function App() {
                         <span className="item-label">Diagnostic Record 診斷紀錄</span>
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '5px' }}>
                             <div style={{ display: 'flex', gap: '15px', alignItems: 'center', justifyContent: 'space-between' }}>
-                                <div style={{ fontSize: '1.1rem', whiteSpace: 'nowrap' }}>
+                                <div style={{ fontSize: '1.3rem', whiteSpace: 'nowrap' }}>
                                     <strong>ID:</strong> {selectedRecord.request_id}
                                 </div>
                                 <span className="lateral-badge">{selectedRecord.eye_lateral === 'Left' ? '左眼 L' : '右眼 R'}</span>
