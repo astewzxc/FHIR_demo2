@@ -44,6 +44,13 @@ function App() {
     const [isUploading, setIsUploading] = useState(false);
     const [isFetchingDetail, setIsFetchingDetail] = useState(false);
 
+    // Pixel spacing states
+    const [showScaleModal, setShowScaleModal] = useState(false);
+    const [xScale, setXScale] = useState('');
+    const [yScale, setYScale] = useState('');
+    const [xScaleDraft, setXScaleDraft] = useState('');
+    const [yScaleDraft, setYScaleDraft] = useState('');
+
     const calculateAge = (birthDate) => {
         if (!birthDate) return "N/A";
         const today = new Date();
@@ -425,7 +432,54 @@ function App() {
                             {/* Column 1: Viewer & Upload */}
                             <div className="column-left">
                                 <div className="card image-viewer-card">
-                                    <span className="item-label">Diagnostic Image Viewer 診斷圖像</span>
+                                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                                        <span className="item-label">Diagnostic Image Viewer 診斷圖像</span>
+                                        {activeTab === 'OCT' && (
+                                            <span
+                                                style={{ fontSize: '0.8rem', color: '#2980b9', cursor: 'pointer', textDecoration: 'underline' }}
+                                                onClick={() => { setXScaleDraft(xScale); setYScaleDraft(yScale); setShowScaleModal(true); }}
+                                            >
+                                                機台影像比例
+                                            </span>
+                                        )}
+                                    </div>
+
+                                    {/* Scale Modal */}
+                                    {showScaleModal && (
+                                        <div className="modal-overlay" onClick={() => setShowScaleModal(false)}>
+                                            <div className="modal-content" style={{ width: '360px', display: 'flex', flexDirection: 'column', alignItems: 'center' }} onClick={(e) => e.stopPropagation()}>
+                                                <h2 style={{ marginBottom: '40px' }}>機台影像比例設定</h2>
+                                                <label style={{ display: 'block', marginBottom: '14px' }}>
+                                                    X 軸轉換比例
+                                                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', marginTop: '6px' }}>
+                                                        <input type="number" min="0" step="any" value={xScaleDraft}
+                                                            onChange={e => setXScaleDraft(e.target.value)}
+                                                            style={{ width: '110px', padding: '7px 10px', border: '1px solid #ccc', borderRadius: '6px', fontSize: '0.95rem' }} />
+                                                        <span style={{ color: '#555' }}>um/px</span>
+                                                    </div>
+                                                </label>
+                                                <label style={{ display: 'block', marginBottom: '24px' }}>
+                                                    Y 軸轉換比例
+                                                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '6px' }}>
+                                                        <input type="number" min="0" step="any" value={yScaleDraft}
+                                                            onChange={e => setYScaleDraft(e.target.value)}
+                                                            style={{ width: '110px', padding: '7px 10px', border: '1px solid #ccc', borderRadius: '6px', fontSize: '0.95rem' }} />
+                                                        <span style={{ color: '#555' }}>um/px</span>
+                                                    </div>
+                                                </label>
+                                                <div style={{ display: 'flex', gap: '10px', justifyContent: 'center' }}>
+                                                    <button className="primary-btn" style={{ background: '#95a5a6' }}
+                                                        onClick={() => setShowScaleModal(false)}>
+                                                        取消
+                                                    </button>
+                                                    <button className="primary-btn"
+                                                        onClick={() => { setXScale(xScaleDraft); setYScale(yScaleDraft); setShowScaleModal(false); }}>
+                                                        確認
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    )}
 
                                     <div style={{ display: 'flex', gap: '10px', marginBottom: '10px' }}>
                                         <button className="primary-btn" style={{ flex: 1, padding: '8px', background: !sideBySide ? '#34495e' : '#95a5a6' }} onClick={() => setSideBySide(false)}>Overlay</button>
@@ -502,6 +556,57 @@ function App() {
                                                 </label>
                                             </div>
                                         </>
+                                    )}
+
+                                    {/* Measurements display moved here */}
+                                    {activeTab === 'OCT' && result?.marking?.measurements && (
+                                        <div className="diagnosis-text" style={{ padding: '10px', background: '#ecf0f1', borderRadius: '12px', marginTop: '10px' }}>
+                                            <span className="item-label">Measurements 病灶測量</span>
+                                            <div style={{ marginTop: '8px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                                                {Object.entries(result.marking.measurements).map(([name, info]) => (
+                                                    <div key={name} style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.9rem' }}>
+                                                        <span style={{ width: '12px', height: '12px', borderRadius: '3px', background: info.color, flexShrink: 0 }} />
+                                                        <span style={{ fontWeight: 600, minWidth: '60px' }}>{name}</span>
+                                                        <span style={{ color: '#555' }}>{info.type}</span>
+                                                        <span style={{ marginLeft: 'auto', fontWeight: 700, color: '#2c3e50' }}>
+                                                            {(() => {
+                                                                const x = parseFloat(xScale);
+                                                                const y = parseFloat(yScale);
+
+                                                                // Extract value: handle both object {value: v} and array [{value: v1}, ...]
+                                                                let v = null;
+                                                                if (info.data) {
+                                                                    if (Array.isArray(info.data)) {
+                                                                        // If it's an array (typical for Max Height slices), take the maximum value
+                                                                        const values = info.data.map(item => item.value).filter(val => val !== null && val !== undefined && !isNaN(val));
+                                                                        if (values.length > 0) v = Math.max(...values);
+                                                                    } else {
+                                                                        v = info.data.value;
+                                                                    }
+                                                                }
+
+                                                                // Handle missing or invalid values
+                                                                if (v === null || v === undefined || isNaN(v)) {
+                                                                    return "None";
+                                                                }
+
+                                                                if (info.type === 'Area' && x > 0 && y > 0) {
+                                                                    const calc = v * x * y;
+                                                                    return isNaN(calc) ? "None" : <>{calc.toFixed(2)} um²</>;
+                                                                }
+                                                                if (info.type === 'Max Height' && y > 0) {
+                                                                    const calc = v * y;
+                                                                    return isNaN(calc) ? "None" : <>{calc.toFixed(2)} um</>;
+                                                                }
+                                                                // Default unit from first item if it's an array
+                                                                const unit = Array.isArray(info.data) ? info.data[0]?.unit : info.data?.unit;
+                                                                return <>{v} {unit || 'px'}</>;
+                                                            })()}
+                                                        </span>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        </div>
                                     )}
                                 </div>
                             </div>
