@@ -492,7 +492,7 @@ def predict():
         response = requests.post(
             service_url,
             json=payload,
-            timeout=180
+            timeout=300
         )
         
         if response.status_code == 200:
