@@ -119,7 +119,7 @@ def get_service_account_email():
         response = requests.get(
             "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/email",
             headers={"Metadata-Flavor": "Google"},
-            timeout=1
+            timeout=180
         )
         if response.status_code == 200:
             email = response.text
