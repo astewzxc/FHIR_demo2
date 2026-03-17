@@ -41,12 +41,16 @@ DB_PASS = os.getenv("DB_PASS")
 DB_NAME = os.getenv("DB_NAME")
 GCS_BUCKET_NAME = os.getenv("GCS_BUCKET_NAME")
 
-# 預設從環境編數讀取，若有 Cloud SQL 則覆蓋
+# 預設從環境變數讀取
 MYSQL_URI = os.getenv("MYSQL_URI")
 
-if INSTANCE_CONNECTION_NAME:
-    # Cloud Run to Cloud SQL (Unix Socket)
+# 若在 Cloud Run (Linux) 且有 INSTANCE_CONNECTION_NAME，則使用 Unix Socket
+if INSTANCE_CONNECTION_NAME and os.name != 'nt':
     MYSQL_URI = f"mysql+pymysql://{DB_USER}:{DB_PASS}@/{DB_NAME}?unix_socket=/cloudsql/{INSTANCE_CONNECTION_NAME}"
+elif INSTANCE_CONNECTION_NAME and os.name == 'nt' and not MYSQL_URI:
+    # Windows 且沒有 MYSQL_URI 但有 Cloud SQL 資訊，嘗試用 TCP (需要白名單或 Proxy)
+    # 這裡通常建議本地開發直接用 MYSQL_URI 指向 localhost
+    logging.warning("Detected INSTANCE_CONNECTION_NAME on Windows but no MYSQL_URI. Cloud SQL Unix socket is not supported on Windows.")
 
 logging.info(f"Database URI set (masked): {str(MYSQL_URI).replace(DB_PASS or 'EMPTY', '********') if MYSQL_URI else 'None'}")
 
@@ -56,9 +60,28 @@ if not MYSQL_URI:
 import google.auth
 
 # GCS Configuration
-GCS_BUCKET_NAME = os.getenv("GCS_BUCKET_NAME")
+GCS_BUCKET_NAME = os.getenv("GCS_BUCKET_NAME", "cji10212fhir")
 # Initialize client once at the top level
 storage_client = storage.Client()
+
+def format_gcs_to_http(data):
+    """Recursively converts any gs:// URI to a browser-accessible Signed URL."""
+    if isinstance(data, dict):
+        return {k: format_gcs_to_http(v) for k, v in data.items()}
+    elif isinstance(data, list):
+        return [format_gcs_to_http(i) for i in data]
+    elif isinstance(data, str) and data.startswith("gs://"):
+        # Extract blob name from gs://bucket_name/blob_name
+        try:
+            path_part = data.replace("gs://", "", 1)
+            bucket_name, blob_name = path_part.split("/", 1)
+            return generate_signed_url(blob_name)
+        except Exception as e:
+            logging.error(f"format_gcs_to_http failed for {data}: {e}")
+            # Fallback to storage.googleapis.com which is the standard endpoint
+            # Even if it's 403, it won't force a Google Login redirect like cloud.google.com
+            return data.replace("gs://", "https://storage.googleapis.com/")
+    return data
 
 def get_service_account_email():
     """Attempts to get the service account email using various robust methods."""
@@ -96,7 +119,7 @@ def get_service_account_email():
         response = requests.get(
             "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/email",
             headers={"Metadata-Flavor": "Google"},
-            timeout=1
+            timeout=180
         )
         if response.status_code == 200:
             email = response.text
@@ -172,9 +195,11 @@ def generate_signed_url(blob_name):
             error_msg = str(e)
             
         logging.error(f"FATAL: Signing failed for {blob_name}. Final error: {error_msg}")
-        return f"/error-signing-image?error={requests.utils.quote(error_msg)}"
+        # If signing fails, return the standard non-authenticated link as a fallback
+        # This is better than returning a local error path which breaks image tags
+        return f"https://storage.googleapis.com/{GCS_BUCKET_NAME}/{blob_name}"
 
-from data_model import db, InferenceRequest, Image, InferenceResult, ModalityEnum, InferStatusEnum, LateralEnum
+from data_model import db, InferenceRequest, Image, InferenceResult, ModalityEnum, InferStatusEnum, LateralEnum, EyeDisease, DiseaseSymptom
 
 # MySQL Configuration
 app.config['SQLALCHEMY_DATABASE_URI'] = MYSQL_URI
@@ -198,7 +223,15 @@ with app.app_context():
 
 FlaskBeaker.setup_app(app)
 
-AI_SERVICE_URL = os.getenv("AI_SERVICE_URL", "http://127.0.0.1:8001/infer")
+# AI Service URLs
+CFP_SERVICE_URL = os.getenv("CFP_SERVICE_URL", "https://cji102-model-test-133954051088.asia-east1.run.app")
+OCT_SERVICE_URL = os.getenv("OCT_SERVICE_URL", "https://mirage-inference-879761276940.asia-east1.run.app")
+
+# Safety check: if the env var is still the old local one, force the new ones
+if "127.0.0.1" in CFP_SERVICE_URL or "localhost" in CFP_SERVICE_URL:
+    CFP_SERVICE_URL = "https://cji102-model-test-133954051088.asia-east1.run.app"
+if "127.0.0.1" in OCT_SERVICE_URL or "localhost" in OCT_SERVICE_URL:
+    OCT_SERVICE_URL = "https://mirage-inference-879761276940.asia-east1.run.app"
 
 @app.route("/")
 @app.route("/index.html")
@@ -224,14 +257,14 @@ def get_latest_request(patient_id):
     sorted_images = sorted(req.images, key=lambda x: x.id, reverse=True)
     for img in sorted_images:
         res = img.inference_result
-        # Generate fresh signed URL on demand
+        # Revert to Signed URL for frontend display to fix permission issues
         signed_url = generate_signed_url(img.image_path)
         images_data.append({
             "id": img.id,
             "modality": img.modality.value,
             "image_path": img.image_path, # This is the blob name
-            "image_url": signed_url or img.image_path, 
-            "result": res.result_json if res else None,
+            "image_url": signed_url, 
+            "result": format_gcs_to_http(res.result_json) if res else None,
             "status": res.status.value if res else None
         })
     
@@ -245,35 +278,106 @@ def get_latest_request(patient_id):
 
 @app.get("/api/requests/history/<patient_id>")
 def get_patient_history(patient_id):
-    requests_records = InferenceRequest.query.filter_by(patient_id=patient_id).order_by(InferenceRequest.created_at.desc()).all()
+    limit = request.args.get('limit', type=int)
+    start_date = request.args.get('start_date') # Expected format: YYYY-MM-DD
+    end_date = request.args.get('end_date')     # Expected format: YYYY-MM-DD
+    
+    query = InferenceRequest.query.filter_by(patient_id=patient_id)
+    
+    if start_date:
+        query = query.filter(InferenceRequest.created_at >= start_date)
+    if end_date:
+        query = query.filter(InferenceRequest.created_at <= f"{end_date} 23:59:59")
+        
+    query = query.order_by(InferenceRequest.created_at.desc())
+    
+    if limit:
+        requests_records = query.limit(limit).all()
+    else:
+        requests_records = query.all()
     
     history_data = []
     for req in requests_records:
-        images_data = []
-        # Sort images by latest ID first
-        sorted_images = sorted(req.images, key=lambda x: x.id, reverse=True)
-        for img in sorted_images:
-            res = img.inference_result
-            # Generate fresh signed URL on demand
-            signed_url = generate_signed_url(img.image_path)
-            images_data.append({
-                "id": img.id,
-                "modality": img.modality.value,
-                "image_path": img.image_path, # This is the blob name
-                "image_url": signed_url or img.image_path,
-                "result": res.result_json if res else None,
-                "status": res.status.value if res else None
-            })
-        
+        # Optimization: Only return metadata for the list view
         history_data.append({
             "request_id": req.id,
             "patient_id": req.patient_id,
             "eye_lateral": req.eye_lateral.value,
-            "created_at": req.created_at.isoformat(),
-            "images": images_data
+            "created_at": req.created_at.isoformat()
         })
     
     return jsonify(history_data)
+
+@app.get("/api/requests/detail/<request_id>")
+def get_request_detail(request_id):
+    req = InferenceRequest.query.get(request_id)
+    if not req:
+        return jsonify({"message": "Record not found"}), 404
+        
+    images_data = []
+    # Sort images by latest ID first
+    sorted_images = sorted(req.images, key=lambda x: x.id, reverse=True)
+    for img in sorted_images:
+        res = img.inference_result
+        signed_url = generate_signed_url(img.image_path)
+        images_data.append({
+            "id": img.id,
+            "modality": img.modality.value,
+            "image_path": img.image_path,
+            "image_url": signed_url,
+            "result": format_gcs_to_http(res.result_json) if res else None,
+            "status": res.status.value if res else None
+        })
+        
+    return jsonify({
+        "request_id": req.id,
+        "patient_id": req.patient_id,
+        "eye_lateral": req.eye_lateral.value,
+        "created_at": req.created_at.isoformat(),
+        "images": images_data
+    })
+
+@app.get("/api/disease-info")
+def get_disease_info():
+    disease_name = request.args.get("name")
+    
+    if not disease_name:
+        return jsonify({"message": "No disease name provided"}), 400
+        
+    # Standardize name for matching
+    # Map AI results to DB names if needed
+    name_map = {
+        "DR": "DR",
+        "AMD": "AMD",
+        "Glaucoma": "Glaucoma",
+        "Normal": "無病狀",
+        "無顯著病徵": "無病狀"
+    }
+    
+    lookup_name = name_map.get(disease_name, disease_name)
+
+    # Special handling for "Normal / No Symptoms" case
+    if lookup_name in ["無病狀", "Normal", "無顯著病徵"]:
+        return jsonify({
+            "name": "無病狀",
+            "description": "目前視網膜影像並未發現明顯的病理徵兆。請保持良好的生活習慣，並定期進行眼科檢查。",
+            "symptoms": ["視力正常", "視野清晰", "無異常閃光或黑點"]
+        })
+    
+    # Precise or ILIKE match
+    disease = EyeDisease.query.filter(
+        (EyeDisease.disease_id.ilike(lookup_name)) | 
+        (EyeDisease.name_zh.ilike(f"%{lookup_name}%"))
+    ).first()
+    
+    if not disease:
+        return jsonify({"message": f"Disease '{disease_name}' not found in database"}), 404
+
+    return jsonify({
+        "name": disease.name_zh,
+        "description": disease.description,
+        "symptoms": [s.symptom_description for s in disease.symptoms]
+    })
 
 @app.post("/api/requests/new")
 def create_new_request():
@@ -310,8 +414,12 @@ def upload_file():
     if not GCS_BUCKET_NAME:
         return jsonify({'error': 'GCS_BUCKET_NAME is not configured'}), 500
 
-    filename = f"{datetime.datetime.now().strftime('%Y%m%d%H%M%S')}_{file.filename}"
-    blob_name = f"Input_Images/{modality}/{filename}"
+    # Use Taipei time for filename
+    taipei_now = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=8)))
+    # Replace any underscores in the original filename with hyphens as well
+    safe_origin_name = file.filename.replace("_", "-")
+    filename = f"{taipei_now.strftime('%Y%m%d%H%M%S')}-{safe_origin_name}"
+    blob_name = f"Input/{modality}/{filename}"
     
     bucket = storage_client.bucket(GCS_BUCKET_NAME)
     blob = bucket.blob(blob_name)
@@ -339,7 +447,7 @@ def upload_file():
 @app.post("/api/predict")
 def predict():
     data = request.get_json(silent=True) or {}
-    image_path = data.get("image_path")
+    image_path = data.get("image_path") # This is our blob name
     request_id = data.get("request_id")
     modality = data.get("image_type") # OCT or CFP
 
@@ -351,42 +459,71 @@ def predict():
     except KeyError:
         return jsonify({"error": f"Invalid modality: {modality}"}), 400
 
-    # Create Image record
+    # 1. Create Image record
     new_img = Image(request_id=request_id, modality=modality_enum, image_path=image_path)
     db.session.add(new_img)
     db.session.flush() # Get img ID
 
-    # Create InferenceResult record (initially queued)
+    # 2. Create InferenceResult record (initially queued)
     result_record = InferenceResult(
         image_id=new_img.id,
         status=InferStatusEnum.processing
     )
     db.session.add(result_record)
+    db.session.commit()
 
-    # Perform prediction
-    # Mocked result for demo
-    result = {
-        "prediction": "Success",
-        "type": modality,
-        "detail": "Normal" if modality == "OCT" else "No signs of retinopathy"
-    }
+    # 3. Call External AI Service
+    # Use the native GCS URI format as requested by the user
+    gs_uri = f"gs://{GCS_BUCKET_NAME}/{image_path}"
+    
+    try:
+        if modality == "CFP":
+            service_url = f"{CFP_SERVICE_URL}/predict/cfp"
+            payload = {
+                "image_gcs_path": gs_uri, # CFP service expects image_gcs_path
+                "request_id": f"req-{request_id}-{new_img.id}"
+            }
+        else: # OCT
+            service_url = f"{OCT_SERVICE_URL}/predict/infer"
+            payload = {
+                "image_url": gs_uri
+            }
 
-    result_record.status = InferStatusEnum.success
-    result_record.result_json = result
+        response = requests.post(
+            service_url,
+            json=payload,
+            timeout=300
+        )
+        
+        if response.status_code == 200:
+            result = response.json()
+            
+            result_record.status = InferStatusEnum.success
+            result_record.result_json = result
+        else:
+            result_record.status = InferStatusEnum.failed
+            result = {"error": f"AI service returned {response.status_code}", "detail": response.text}
+            result_record.result_json = result
+            
+    except Exception as e:
+        logging.error(f"Error calling AI service: {e}")
+        result_record.status = InferStatusEnum.failed
+        result_record.result_json = {"error": str(e)}
 
+    # 4. Final Commit
     try:
         db.session.commit()
     except Exception as e:
         db.session.rollback()
         logging.error(f"Error saving to database: {e}")
-        return jsonify({"error": "Failed to save to database", "detail": str(e)}), 500
+        return jsonify({"error": "Failed to save result to database", "detail": str(e)}), 500
 
     return jsonify({
         "image_path": image_path,
         "request_id": request_id,
         "modality": modality,
-        "ai_result": result,
-        "db_status": "saved"
+        "ai_result": format_gcs_to_http(result_record.result_json),
+        "status": result_record.status.value
     })
 
 

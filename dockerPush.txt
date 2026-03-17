@@ -1,0 +1,7 @@
+cd C:\Users\TMP-214\Desktop\FHIR_demo2\
+
+docker build -t fhir3:latest .
+
+docker tag fhir3:latest us-central1-docker.pkg.dev/cji10212/fhir/fhir3:v1
+
+docker push us-central1-docker.pkg.dev/cji10212/fhir/fhir3:v1

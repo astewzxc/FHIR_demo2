@@ -1,0 +1,15 @@
+DEBUG:google.cloud.storage._opentelemetry_tracing:This service is instrumented using OpenTelemetry. OpenTelemetry or one of its components could not be imported; please add compatible versions of opentelemetry-api and opentelemetry-instrumentation packages in order to get Storage Tracing data.
+INFO:root:Database URI set (masked): mysql+pymysql://root:********@localhost/ai_inference
+DEBUG:google.auth._default:Checking '' for explicit credentials as part of auth process...
+DEBUG:google.auth._default:Checking Cloud SDK credentials as part of auth process...
+DEBUG:google.auth._default:Checking '' for explicit credentials as part of auth process...
+DEBUG:google.auth._default:Checking Cloud SDK credentials as part of auth process...
+INFO:root:Database tables created/verified.
+--- Current Database Entries ---
+ID: AMD, Name_ZH: 老年性黃斑部病變
+ID: DR, Name_ZH: 糖尿病視網膜病變
+ID: Glaucoma, Name_ZH: 青光眼
+ID: Normal, Name_ZH: 無病狀
+Query for 'Normal' (lookup: '無病狀') -> Found: 無病狀
+Query for '無病狀' (lookup: '無病狀') -> Found: 無病狀
+Query for '無顯著病徵' (lookup: '無病狀') -> Found: 無病狀
